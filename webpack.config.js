@@ -1,7 +1,10 @@
 // webpack.config.js
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import MiniCssExtractPlugin from 'mini-css-extract-plugin';
 import posthtmlInclude from 'posthtml-include';
+
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultSrcDir = path.resolve(__dirname, 'src');
@@ -117,6 +120,13 @@ export function createAssetRules() {
         filename: 'fonts/[name][ext]',
       },
     },
+    {
+      test: /\.(bmp|png|jpe?g|gif|webp)$/i,
+      type: 'asset/resource',
+      generator: {
+        filename: 'images/[name][ext]',
+      },
+    },
   ];
 }
 
@@ -190,11 +200,92 @@ export function createStorybookWebpackFinal(options = {}) {
     return config;
   };
 }
+// Add near the bottom of webpack.config.js, above `export default`
+class RemoveEmptySchemeScriptsPlugin {
+  apply(compiler) {
+    compiler.hooks.thisCompilation.tap('RemoveEmptySchemeScriptsPlugin', (compilation) => {
+      compilation.hooks.processAssets.tap(
+        {
+          name: 'RemoveEmptySchemeScriptsPlugin',
+          stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_OPTIMIZE_INLINE,
+        },
+        (assets) => {
+          for (const filename of Object.keys(assets)) {
+            if (/^colorschemes\/.+\.js(\.map)?$/.test(filename)) {
+              compilation.deleteAsset(filename);
+            }
+          }
+        }
+      );
+    });
+  }
+}
+
+
+const colorschemesDir = path.join(defaultSrcDir, 'styles', 'colorschemes');
+const schemeEntries = fs.existsSync(colorschemesDir)
+  ? Object.fromEntries(
+      fs
+        .readdirSync(colorschemesDir)
+        .filter((file) => file.endsWith('.scss'))
+        .map((file) => [
+          `colorschemes/${file.slice(0, -5)}`,
+          path.join(colorschemesDir, file),
+        ])
+    )
+  : {};
 
 // Default export for standalone Webpack CLI builds
 export default {
+  mode: 'production',
+  entry: {
+    index: path.join(defaultSrcDir, 'scripts', 'index.js'),
+    ...schemeEntries,
+  },
+  output: {
+    path: path.resolve(__dirname, 'build'),
+    filename: '[name].js',
+    clean: true,
+    module: true,
+    library: {
+      type: 'module',
+    },
+  },
+  experiments: {
+    outputModule: true,
+  },
+  externals: {
+    react: 'react',
+    'react-dom': 'react-dom',
+    'react/jsx-runtime': 'react/jsx-runtime',
+  },
   resolve: createSharedResolve(),
   module: {
-    rules: getSharedModuleRules(),
+    rules: [
+      {
+        test: /\.jsx?$/i,
+        exclude: [/node_modules/, /\.stories\.jsx?$/i],
+        use: {
+          loader: 'babel-loader',
+          options: {
+            presets: [
+              ['@babel/preset-env', { targets: 'defaults' }],
+              ['@babel/preset-react', { runtime: 'automatic' }],
+            ],
+          },
+        },
+      },
+      ...getSharedModuleRules({
+        scss: {
+          extractLoader: MiniCssExtractPlugin.loader,
+        },
+      }),
+    ],
   },
+  plugins: [
+    new MiniCssExtractPlugin({
+      filename: '[name].css',
+    }),
+    new RemoveEmptySchemeScriptsPlugin(),
+  ],
 };

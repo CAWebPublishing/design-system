@@ -1,5 +1,9 @@
 // src/semantics/header/styles.scss
 @import 'bootstrap/core';
+@import 'utility-header/styles';
+@import 'branding/styles';
+@import 'mobile-controls/styles';
+@import 'navigation/styles';
 
 // scss-docs-start caweb-global-header
 header.global-header {

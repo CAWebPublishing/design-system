@@ -6,12 +6,6 @@ import footer from '@src/semantics/footer/footer.html';
 import HtmlInclude from '@src/utils/HtmlInclude.jsx';
 import { validateHref } from '@src/utils/validation.js';
 import '@src/styles/index.scss';
-import '@src/semantics/header/styles.scss';
-import '@src/semantics/header/utility-header/styles.scss';
-import '@src/semantics/header/branding/styles.scss';
-import '@src/semantics/header/mobile-controls/styles.scss';
-import '@src/semantics/header/navigation/styles.scss';
-import '@src/semantics/footer/styles.scss';
 import '@src/scripts/index.js';
 
 const argTypesByStoryId = new Map();

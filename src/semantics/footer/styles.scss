@@ -2,6 +2,9 @@
 @import 'bootstrap/core';
 @import 'bootstrap/scss/nav';
 
+@import 'controls/mobile-controls';
+@import 'controls/return-top';
+
 // scss-docs-start caweb-global-footer
 footer.global-footer {
   background-color: var(--bs-gray-50, $gray-50);

@@ -28,3 +28,8 @@
 // scss-docs-start caweb-theme-dark
 @use 'theme/dark';
 // scss-docs-end caweb-theme-dark
+
+@import '../semantics/header/styles';
+@import '../semantics/footer/styles';
+
+@import '../components/card/styles';
