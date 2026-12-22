@@ -1,9 +1,29 @@
 {
-  "className": {
-    "label": "Custom CSS Class",
+  "layout": {
+    "label": "Style",
     "type": "string",
     "priority": 1,
-    "category": "Panel",
-    "description": "Additional CSS classes applied to the panel root element."
+    "category": "Style",
+    "description": "Here you can choose the style in which to display the panel.",
+    "control": "select",
+    "options": [
+      "none",
+      "default",
+      "standout",
+      "standout highlight",
+      "overstated",
+      "understated"
+    ],
+    "labels": {
+      "none": "None",
+      "default": "Default",
+      "standout": "Standout",
+      "standout highlight": "Standout Highlight",
+      "overstated": "Overstated",
+      "understated": "Understated"
+    },
+    "divi": {
+      "d4": "panel_layout"
+    }
   }
 }

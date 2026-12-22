@@ -1,0 +1,26 @@
+{
+  "panel": {
+    "title": "Element Builder",
+    "defaultDir": "src/components/panel"
+  },
+  "tags": [
+    { "value": "div", "label": "div" },
+    { "value": "section", "label": "section" },
+    { "value": "article", "label": "article" },
+    { "value": "header", "label": "header" },
+    { "value": "footer", "label": "footer" },
+    { "value": "nav", "label": "nav" },
+    { "value": "h1", "label": "h1" },
+    { "value": "h2", "label": "h2" },
+    { "value": "h3", "label": "h3" },
+    { "value": "h4", "label": "h4" },
+    { "value": "p", "label": "p" },
+    { "value": "span", "label": "span" },
+    { "value": "a", "label": "a" },
+    { "value": "button", "label": "button" },
+    { "value": "ul", "label": "ul" },
+    { "value": "ol", "label": "ol" },
+    { "value": "li", "label": "li" },
+    { "value": "img", "label": "img" }
+  ]
+}

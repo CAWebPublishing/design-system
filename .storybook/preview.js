@@ -1,10 +1,13 @@
 // .storybook/preview.js
 import { useEffect } from 'react';
 import { useArgs } from 'storybook/preview-api';
+
 import header from '@src/semantics/header/header.html';
 import footer from '@src/semantics/footer/footer.html';
 import HtmlInclude from '@src/utils/HtmlInclude.jsx';
 import { validateHref } from '@src/utils/validation.js';
+import { elementBuilderPreviewDecorator } from './addons/element-builder/livePreviewDecorator.jsx';
+
 import '@src/styles/index.scss';
 import '@src/scripts/index.js';
 
@@ -145,6 +148,7 @@ export default {
   decorators: [
     syncIncludesDecorator,
     validationDecorator,
+    elementBuilderPreviewDecorator,
     (Story, context) => {
       if (context.parameters?.noChrome) {
         return <Story />;

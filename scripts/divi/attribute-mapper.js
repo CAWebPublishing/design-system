@@ -312,16 +312,12 @@ export function resolveD4AttributeConfig(mappedKey, meta = {}) {
     const primary = typeof rawD4.name === 'string' && rawD4.name.trim()
       ? rawD4.name.trim()
       : defaultD4Key;
-    const aliases = Array.isArray(rawD4.aliases)
-      ? rawD4.aliases.map((item) => String(item).trim()).filter(Boolean)
-      : [];
-    const names = Array.from(new Set([primary, ...aliases]));
     const expand = typeof rawD4.expand === 'string' && rawD4.expand.trim()
       ? rawD4.expand.trim()
       : null;
 
     return {
-      names,
+      names: [primary],
       expand,
     };
   }

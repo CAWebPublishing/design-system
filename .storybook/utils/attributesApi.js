@@ -11,7 +11,6 @@ const ALLOWED_ROOTS = [
 const VALID_TYPES = new Set(['string', 'number', 'boolean', 'array', 'object']);
 const VALID_IF_OPERATORS = new Set(['eq', 'neq', 'truthy', 'exists', 'includes']);
 const VALID_ATTRS_KEYS = new Set(['classnames', 'id', 'style']);
-const VALID_CLASSNAME_RULE_KEYS = new Set(['when', 'notWhen', 'template', 'class']);
 const VALID_VALIDATION_KEYS = new Set([
   'type',
   'domain',
@@ -20,7 +19,7 @@ const VALID_VALIDATION_KEYS = new Set([
   'itemField',
 ]);
 const VALID_VALIDATION_TYPES = new Set(['url', 'email', 'any']);
-const VALID_D4_OBJECT_KEYS = new Set(['name', 'aliases', 'expand']);
+const VALID_D4_OBJECT_KEYS = new Set(['name', 'expand']);
 
 function isInsideAllowedRoot(targetDir) {
   const resolved = path.resolve(targetDir);
@@ -32,6 +31,7 @@ function isInsideAllowedRoot(targetDir) {
 function sendJson(res, statusCode, payload) {
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json');
+  res.setHeader('Cache-Control', 'no-store');
   res.end(JSON.stringify(payload));
 }
 
@@ -96,27 +96,12 @@ function validateAttrsObject(attrs) {
     } else if (Array.isArray(attrs.classnames)) {
       for (let i = 0; i < attrs.classnames.length; i += 1) {
         const item = attrs.classnames[i];
-        if (typeof item === 'string') {
-          if (!item.trim()) return `attrs.classnames[${i}] must be non-empty.`;
-        } else if (item && typeof item === 'object' && !Array.isArray(item)) {
-          for (const rk of Object.keys(item)) {
-            if (!VALID_CLASSNAME_RULE_KEYS.has(rk)) {
-              return `Unsupported attrs.classnames[${i}] key: "${rk}".`;
-            }
-          }
-          const hasCond = item.when !== undefined || item.notWhen !== undefined;
-          const hasOut =
-            (typeof item.template === 'string' && item.template.trim().length > 0) ||
-            (typeof item.class === 'string' && item.class.trim().length > 0);
-          if (!hasCond || !hasOut) {
-            return `attrs.classnames[${i}] rule requires when/notWhen and template/class.`;
-          }
-        } else {
-          return `attrs.classnames[${i}] must be a string or rule object.`;
+        if (typeof item !== 'string' || !item.trim()) {
+          return `attrs.classnames[${i}] must be a non-empty string.`;
         }
       }
     } else {
-      return 'attrs.classnames must be a string or array.';
+      return 'attrs.classnames must be a string or string array.';
     }
   }
   if (attrs.id !== undefined && typeof attrs.id !== 'string') {
@@ -217,20 +202,13 @@ function validateDefinition(definition) {
           return 'divi.d4.name must be a non-empty string.';
         }
         if (
-          d.d4.aliases !== undefined &&
-          (!Array.isArray(d.d4.aliases) ||
-            d.d4.aliases.some((item) => typeof item !== 'string' || !item.trim()))
-        ) {
-          return 'divi.d4.aliases must be an array of non-empty strings.';
-        }
-        if (
           d.d4.expand !== undefined &&
           (typeof d.d4.expand !== 'string' || !d.d4.expand.trim())
         ) {
           return 'divi.d4.expand must be a non-empty string.';
         }
       } else {
-        return 'divi.d4 must be a string, string array, or { name, aliases, expand } object.';
+        return 'divi.d4 must be a string, string array, or { name, expand } object.';
       }
     }
   }

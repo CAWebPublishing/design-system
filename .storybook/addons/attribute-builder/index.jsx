@@ -24,6 +24,14 @@ import {
 
 const ADDON_ID = 'caweb/attribute-builder';
 const PANEL_ID = `${ADDON_ID}/panel`;
+export const ATTRIBUTES_UPDATED_EVENT = 'caweb/attributes/updated';
+
+function emitAttributesUpdated(dir, attributes) {
+  addons.getChannel().emit(ATTRIBUTES_UPDATED_EVENT, {
+    componentDir: dir.trim(),
+    attributes: attributes || {},
+  });
+}
 
 function AttributeBuilderPanel() {
   const api = useStorybookApi();
@@ -57,7 +65,8 @@ function AttributeBuilderPanel() {
     setStatus(`Loading ${cleanDir}...`);
     try {
       const res = await fetch(
-        `/__caweb/attributes?componentDir=${encodeURIComponent(cleanDir)}`
+        `/__caweb/attributes?componentDir=${encodeURIComponent(cleanDir)}`,
+        { cache: 'no-store' }
       );
       const contentType = res.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
@@ -140,8 +149,10 @@ function AttributeBuilderPanel() {
         setStatus(`Error: ${data.error}`);
         return;
       }
-      setExistingAttrs(data.attributes || {});
+      const nextAttrs = data.attributes || {};
+      setExistingAttrs(nextAttrs);
       setExistingDefaults(data.defaults || {});
+      emitAttributesUpdated(componentDir, nextAttrs);
       setStatus(`Moved "${selectedKey}" to position ${toIndex + 1} of ${nextOrder.length}.`);
     } catch (err) {
       setStatus(`Error: ${err.message}`);
@@ -169,9 +180,11 @@ function AttributeBuilderPanel() {
         setStatus(`Error: ${data.error}`);
         return;
       }
-      setExistingAttrs(data.attributes || {});
+      const nextAttrs = data.attributes || {};
+      setExistingAttrs(nextAttrs);
       setExistingDefaults(data.defaults || {});
       setSelectedKey(data.key);
+      emitAttributesUpdated(componentDir, nextAttrs);
       setStatus(`Saved "${data.key}" to ${componentDir}`);
     } catch (err) {
       setStatus(`Error: ${err.message}`);
@@ -191,8 +204,10 @@ function AttributeBuilderPanel() {
       setStatus(`Error: ${data.error}`);
       return;
     }
-    setExistingAttrs(data.attributes || {});
+    const nextAttrs = data.attributes || {};
+    setExistingAttrs(nextAttrs);
     setExistingDefaults(data.defaults || {});
+    emitAttributesUpdated(componentDir, nextAttrs);
     resetForm();
     setStatus(`Removed "${selectedKey}" from ${componentDir}`);
   }

@@ -28,7 +28,7 @@ const SECTION_FIELDS = {
     'required',
     'itemField',
   ],
-  divi: ['diviType', 'diviGroup', 'diviD4Name', 'diviD4Aliases', 'diviD4Expand'],
+  divi: ['diviType', 'diviGroup', 'diviD4Name', 'diviD4Expand'],
   attrs: ['attrsClassnamesText', 'attrsId', 'attrsStyleText'],
 };
 

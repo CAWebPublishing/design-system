@@ -22,8 +22,8 @@
       "legend": "Conditional (`if`)"
     },
     "attrs": {
-        "enabled": true,
-        "legend": "HTML Attributes"
+      "enabled": true,
+      "legend": "HTML Attributes"
     },
     "divi": {
       "enabled": true,
@@ -91,7 +91,6 @@
       "label": "Priority",
       "placeholder": "1"
     },
-    
     "optionsText": {
       "label": "options (one value per line)",
       "placeholder": "default\nprimary\nsecondary\ncustom"
@@ -163,12 +162,8 @@
       "placeholder": "mainStyle"
     },
     "diviD4Name": {
-      "label": "divi.d4 attribute key (snake_case shortcode attr)",
+      "label": "divi.d4 snake_case shortcode attr",
       "placeholder": "example_variant"
-    },
-    "diviD4Aliases": {
-      "label": "divi.d4.aliases (snake_case,comma-separated)",
-      "placeholder": "alias_one, alias_two"
     },
     "diviD4Expand": {
       "label": "divi.d4.expand (valueExpansionFunctionMap)",
@@ -176,7 +171,7 @@
     },
     "attrsClassnamesText": {
       "label": "attrs.classnames (one class or JSON rule per line)",
-      "placeholder": "{\"notWhen\":\"custom\",\"template\":\"example-{{value}}\"}\n{\"when\":\"custom\",\"class\":\"example-default\"}"
+      "placeholder": "example-class"
     },
     "attrsId": {
       "label": "attrs.id",

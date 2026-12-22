@@ -88,7 +88,7 @@ Add a `"divi"` object on any attribute in `attributes.json` to customize its Div
 * **`divi.type`** — Forces a specific Divi control (`richtext`, `upload`, `toggle`, `select`, `color`, `text`).
 * **`divi.group`** — Assigns the field's settings group (`mainHeader`, `mainContent`, `mainButton`, `mainFooter`, `mainSettings`, `designCard`, `designTypography`, or any custom `main*` / `design*` / `advanced*` slug). Groups receive `priority: 1, 2, 3...` in the order they first appear in `attributes.json`.
 * **`divi.priority`** — Overrides the automatic per-group field display priority.
-* **`divi.d4`** — Maps the Divi 4 shortcode attribute name(s) in `conversion-outline.json` (accepts a string, array of aliases, or `{ "name": "...", "aliases": [...], "expand": "..." }`).
+* **`divi.d4`** — Maps the Divi 4 shortcode attribute name(s) in `conversion-outline.json` (accepts a string, array of strings, or `{ "name": "...", "expand": "..." }`).
 
 ### Conditional Visibility (`if`)
 
@@ -114,38 +114,29 @@ Both top-level `attrs` and per-attribute `attrs` entries are supported in `attri
 ```json
 {
   "attrs": {
-    "id": "",
-    "classnames": "card"
+    "id": "component-id",
+    "classnames": "component"
   },
   "layout": {
-    "name": "Card Style",
+    "name": "Display Variant",
     "control": "select",
     "options": ["default", "overstated", "understated", "standout", "custom"],
     "attrs": {
-      "id": "card-layout",
-      "classnames": [
-        {
-          "notWhen": "custom",
-          "template": "card-{{value}}"
-        },
-        {
-          "when": "custom",
-          "class": "card-default"
-        }
-      ]
+      "id": "component-layout",
+      "classnames": ["component", "component-default"]
     }
   }
 }
 ```
 
 * **`attrs.id`** — Accepts a string default and adds an `id` attribute definition to `module.json`.
-* **`attrs.classnames`** — Generates synchronized conditional class rules in both `module-classnames.js` (Visual Builder) and `ModuleTrait/ModuleClassnamesTrait.php` (frontend).
+* **`attrs.classnames`** — Accepts a non-empty `string` or `string[]` of plain class names applied in both `module-classnames.js` (Visual Builder) and `ModuleTrait/ModuleClassnamesTrait.php` (frontend).
 
 ---
 
 ## Frontend PHP Rendering (`php-renderer.js`)
 
-`php-renderer.js` generates `ModuleTrait/RenderCallbackTrait.php` automatically with `ModuleElements $elements` type-hinting and WordPress sanitization (`esc_url`, `wp_kses_post`, `sanitize_hex_color`, `sanitize_html_class`, `esc_html`):
+`php-renderer.js` generates `ModuleTrait/RenderCallbackTrait.php` automatically with `ModuleElements \$elements` type-hinting and WordPress sanitization (`esc_url`, `wp_kses_post`, `sanitize_hex_color`, `sanitize_html_class`, `esc_html`):
 
 1. **Primary (`.jsx`):** Compiles the component's `.jsx` file directly—translating local ternary conditionals, `switch` statements, `React.createElement(...)`, inline `style={{ ... }}` objects, and `dangerouslySetInnerHTML` into PHP.
 2. **Fallback (`.html`):** If no `.jsx` entry is found, compiles `<slug>.html` only when it contains `{{prop}}`, `{{{prop}}}`, or `{{#if prop}}...{{/if}}` tokens (ignoring static HTML mockups).
@@ -154,7 +145,7 @@ Both top-level `attrs` and per-attribute `attrs` entries are supported in `attri
 
 ## Storybook Reference Documentation
 
-* [How to Write Stories](https://storybook.js.org/docs/writing-stories) — Component Story Format (CSF), story exports, `args`, and parameters.
-* [ArgTypes API Reference](https://storybook.js.org/docs/api/arg-types) — Structuring `attributes.json` entries with `control`, `options`, `control.labels`, and conditional `if` rules.
-* [Controls Documentation](https://storybook.js.org/docs/essentials/controls) — Interactive control types (`text`, `select`, `inline-radio`, `color`, `file`).
-* [Autodocs & Doc Blocks](https://storybook.js.org/docs/writing-docs/autodocs) — Configuring `tags: ['autodocs']` and custom `parameters.docs.page` layouts.
+* [How to Write Stories](https://js.org) — Component Story Format (CSF), story exports, `args`, and parameters.
+* [ArgTypes API Reference](https://js.org) — Structuring `attributes.json` entries with `control`, `options`, `control.labels`, and conditional `if` rules.
+* [Controls Documentation](https://js.org) — Interactive control types (`text`, `select`, `inline-radio`, `color`, `file`).
+* [Autodocs & Doc Blocks](https://js.org) — Configuring `tags: ['autodocs']` and custom `parameters.docs.page` layouts.

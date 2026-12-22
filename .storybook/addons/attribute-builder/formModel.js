@@ -65,14 +65,11 @@ export function formatSmartValue(value) {
 }
 
 export function formatClassnames(value) {
-  if (value === undefined) return '';
   if (typeof value === 'string') return value;
   if (Array.isArray(value)) {
-    return value
-      .map((item) => (typeof item === 'string' ? item : JSON.stringify(item)))
-      .join('\n');
+    return value.filter((item) => typeof item === 'string').join('\n');
   }
-  return JSON.stringify(value, null, 2);
+  return '';
 }
 
 export function parseAttrsFields(classnamesText, idText, styleText, labelPrefix = 'attrs') {
@@ -82,15 +79,10 @@ export function parseAttrsFields(classnamesText, idText, styleText, labelPrefix 
     .map((line) => line.trim())
     .filter(Boolean);
 
-  if (lines.length === 1 && !lines[0].startsWith('{') && !lines[0].startsWith('[')) {
-    out.classnames = [lines[0]];
-  } else if (lines.length > 0) {
-    out.classnames = lines.map((line) => {
-      if (line.startsWith('{')) {
-        return JSON.parse(line);
-      }
-      return line;
-    });
+  if (lines.length === 1) {
+    out.classnames = lines[0];
+  } else if (lines.length > 1) {
+    out.classnames = lines;
   }
 
   if (idText.trim() !== '') {
@@ -138,7 +130,6 @@ export function createEmptyForm(
     diviType: f.diviType?.default ?? '',
     diviGroup: '',
     diviD4Name: '',
-    diviD4Aliases: '',
     diviD4Expand: '',
     extraDiviFields: {},
     extraFields: {},
@@ -156,16 +147,13 @@ export function attributeToForm(attrKey, def, defaultValue) {
   const a = def.attrs && typeof def.attrs === 'object' ? def.attrs : {};
 
   let diviD4Name = '';
-  let diviD4Aliases = '';
   let diviD4Expand = '';
   if (typeof d.d4 === 'string') {
     diviD4Name = d.d4;
   } else if (Array.isArray(d.d4)) {
-    diviD4Name = d.d4[0] || '';
-    diviD4Aliases = d.d4.slice(1).join(', ');
+    diviD4Name = d.d4.join(', ');
   } else if (d.d4 && typeof d.d4 === 'object') {
     diviD4Name = d.d4.name || '';
-    diviD4Aliases = Array.isArray(d.d4.aliases) ? d.d4.aliases.join(', ') : '';
     diviD4Expand = d.d4.expand || '';
   }
 
@@ -227,7 +215,6 @@ export function attributeToForm(attrKey, def, defaultValue) {
     diviType: typeof d.type === 'string' ? d.type : '',
     diviGroup: typeof d.group === 'string' ? d.group : '',
     diviD4Name,
-    diviD4Aliases,
     diviD4Expand,
     extraDiviFields,
     extraFields,
@@ -344,20 +331,20 @@ export function formToPayload(form) {
   const divi = { ...form.extraDiviFields };
   if (form.diviType.trim()) divi.type = form.diviType.trim();
   if (form.diviGroup.trim()) divi.group = form.diviGroup.trim();
-  const d4Name = form.diviD4Name.trim();
-  const d4Aliases = form.diviD4Aliases
+  const d4Names = form.diviD4Name
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
   const d4Expand = form.diviD4Expand.trim();
-  if (d4Aliases.length > 0 || d4Expand) {
+  if (d4Expand) {
     divi.d4 = {
-      ...(d4Name ? { name: d4Name } : {}),
-      ...(d4Aliases.length > 0 ? { aliases: d4Aliases } : {}),
-      ...(d4Expand ? { expand: d4Expand } : {}),
+      ...(d4Names[0] ? { name: d4Names[0] } : {}),
+      expand: d4Expand,
     };
-  } else if (d4Name) {
-    divi.d4 = d4Name;
+  } else if (d4Names.length > 1) {
+    divi.d4 = d4Names;
+  } else if (d4Names.length === 1) {
+    divi.d4 = d4Names[0];
   }
   if (Object.keys(divi).length > 0) {
     definition.divi = divi;

@@ -11,7 +11,6 @@ const VALID_TYPES = ['string', 'number', 'boolean', 'array', 'object'];
 const VALID_VALIDATION_TYPES = ['url', 'email', 'any'];
 const VALID_IF_OPS = ['eq', 'neq', 'truthy', 'exists', 'includes'];
 const ALLOWED_ATTRS_KEYS = new Set(['classnames', 'id', 'style']);
-const ALLOWED_CLASSNAME_RULE_KEYS = new Set(['when', 'notWhen', 'template', 'class']);
 const ALLOWED_VALIDATION_KEYS = new Set([
   'type',
   'domain',
@@ -19,7 +18,7 @@ const ALLOWED_VALIDATION_KEYS = new Set([
   'required',
   'itemField',
 ]);
-const ALLOWED_D4_OBJECT_KEYS = new Set(['name', 'aliases', 'expand']);
+const ALLOWED_D4_OBJECT_KEYS = new Set(['name', 'expand']);
 
 const findAttributeFiles = (dir) => {
   if (!fs.existsSync(dir)) {
@@ -57,35 +56,14 @@ const validateAttrsObject = (attrs, contextLabel, errors) => {
       }
     } else if (Array.isArray(attrs.classnames)) {
       attrs.classnames.forEach((item, idx) => {
-        if (typeof item === 'string') {
-          if (!item.trim()) {
-            errors.push(`${contextLabel}: "attrs.classnames[${idx}]" must be non-empty`);
-          }
-        } else if (item && typeof item === 'object' && !Array.isArray(item)) {
-          for (const ruleKey of Object.keys(item)) {
-            if (!ALLOWED_CLASSNAME_RULE_KEYS.has(ruleKey)) {
-              errors.push(
-                `${contextLabel}: Unknown "attrs.classnames[${idx}].${ruleKey}" property`
-              );
-            }
-          }
-          const hasCondition = item.when !== undefined || item.notWhen !== undefined;
-          const hasOutput =
-            (typeof item.template === 'string' && item.template.trim().length > 0) ||
-            (typeof item.class === 'string' && item.class.trim().length > 0);
-          if (!hasCondition || !hasOutput) {
-            errors.push(
-              `${contextLabel}: "attrs.classnames[${idx}]" rule requires when/notWhen and template/class`
-            );
-          }
-        } else {
+        if (typeof item !== 'string' || !item.trim()) {
           errors.push(
-            `${contextLabel}: "attrs.classnames[${idx}]" must be a string or rule object`
+            `${contextLabel}: "attrs.classnames[${idx}]" must be a non-empty string`
           );
         }
       });
     } else {
-      errors.push(`${contextLabel}: "attrs.classnames" must be a string or array`);
+      errors.push(`${contextLabel}: "attrs.classnames" must be a string or string array`);
     }
   }
 
@@ -201,15 +179,6 @@ const validateAttributesFile = (filePath) => {
               errors.push(`${rel} -> "${key}": "divi.d4.name" must be a non-empty string`);
             }
             if (
-              divi.d4.aliases !== undefined &&
-              (!Array.isArray(divi.d4.aliases) ||
-                divi.d4.aliases.some((item) => typeof item !== 'string' || !item.trim()))
-            ) {
-              errors.push(
-                `${rel} -> "${key}": "divi.d4.aliases" must be an array of non-empty strings`
-              );
-            }
-            if (
               divi.d4.expand !== undefined &&
               (typeof divi.d4.expand !== 'string' || !divi.d4.expand.trim())
             ) {
@@ -280,23 +249,7 @@ const buildAttrsSchema = () => ({
         { type: 'string', minLength: 1 },
         {
           type: 'array',
-          items: {
-            oneOf: [
-              { type: 'string', minLength: 1 },
-              {
-                type: 'object',
-                properties: {
-                  when: {},
-                  notWhen: {},
-                  template: { type: 'string', minLength: 1 },
-                  class: { type: 'string', minLength: 1 },
-                },
-                anyOf: [{ required: ['when'] }, { required: ['notWhen'] }],
-                oneOf: [{ required: ['template'] }, { required: ['class'] }],
-                additionalProperties: false,
-              },
-            ],
-          },
+          items: { type: 'string', minLength: 1 },
         },
       ],
     },
@@ -401,10 +354,6 @@ const buildSchema = () => ({
                 type: 'object',
                 properties: {
                   name: { type: 'string', minLength: 1 },
-                  aliases: {
-                    type: 'array',
-                    items: { type: 'string', minLength: 1 },
-                  },
                   expand: { type: 'string', minLength: 1 },
                 },
                 additionalProperties: false,

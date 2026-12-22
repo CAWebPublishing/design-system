@@ -11,11 +11,9 @@ npm run schema:attributes:check
 
 ## HTML Attributes (`attrs`)
 
-`attrs` can appear at the root of `attributes.json` (static attributes applied to the component root) and/or inside an individual attribute entry (dynamic attributes driven by that attribute's value). Only three keys are allowed (`additionalProperties: false`):
+`attrs` can appear at the root of `attributes.json` (static attributes applied to the component root) and/or inside an individual attribute entry (attributes attached to that attribute entry). Only three keys are allowed (`additionalProperties: false`):
 
-- `classnames` (`string | array`) — A class string or an array mixing plain strings and conditional rule objects:
-  - Condition key (at least one required): `when` or `notWhen`
-  - Output key (exactly one required): `template` (for example, `"example-{{value}}"`) or `class` (for example, `"example-default"`)
+- `classnames` (`string | string[]`) — A non-empty class string or an array of non-empty class strings.
 - `id` (`string`) — Element `id` string.
 - `style` (`object`) — Inline CSS style map.
 
@@ -33,7 +31,7 @@ npm run schema:attributes:check
 | `control` | `string \| object \| false` | No | Control string override, `{ type, accept, labels, max, min, presetColors, step }`, or `false`. |
 | `options` | `array` | No | Finite list of allowed values for choice controls. |
 | `labels` | `object` | No | Top-level option label map (`Record<string, string>`). Requires `options`. |
-| `attrs` | `object` | No | Attribute-scoped HTML attributes (`classnames`, `id`, `style` only). |
+| `attrs` | `object` | No | Attribute-scoped HTML attributes (`classnames` as `string \| string[]`, `id`, `style` only). |
 | `if` | `object` | No | Conditional visibility rule (`arg` plus one operator). |
 | `validation` | `object` | No | Declarative link or email validation rules checked live in Storybook. |
 | `divi` | `object` | No | Divi module generator settings (`type`, `group`, and `d4`). |
@@ -67,7 +65,7 @@ Read by `scripts/divi/attribute-mapper.js`, `scripts/divi/utils.js` (`resolveDiv
 - `d4` — Legacy Divi 4 shortcode attribute mapping, accepting:
   - A non-empty string (for example, `'example_variant'`).
   - A non-empty array of non-empty strings.
-  - An object with `name` (non-empty string replacing the default `toSnakeCase(key)` primary key), `aliases` (additional legacy D4 attribute names mapped to the same Divi 5 path), and/or `expand` (non-empty function name for `valueExpansionFunctionMap`).
+  - An object with `name` (non-empty string replacing the default `toSnakeCase(key)` primary key) and/or `expand` (non-empty function name for `valueExpansionFunctionMap`).
 
 ## Example
 
@@ -75,9 +73,9 @@ Read by `scripts/divi/attribute-mapper.js`, `scripts/divi/utils.js` (`resolveDiv
 {
   "attrs": {
     "classnames": [
-      "example"
+      "component"
     ],
-    "id": "example-root",
+    "id": "component-id",
     "style": {
       "display": "block"
     }
@@ -102,14 +100,8 @@ Read by `scripts/divi/attribute-mapper.js`, `scripts/divi/utils.js` (`resolveDiv
     ],
     "attrs": {
       "classnames": [
-        {
-          "notWhen": "custom",
-          "template": "example-{{value}}"
-        },
-        {
-          "when": "custom",
-          "class": "example-default"
-        }
+        "component",
+        "component-default"
       ]
     },
     "divi": {
