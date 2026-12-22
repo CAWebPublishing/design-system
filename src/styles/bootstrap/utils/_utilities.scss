@@ -1,0 +1,179 @@
+// src/styles/bootstrap/utils/_utilities.scss
+// CAWebPublishing Design System — Bootstrap 5.3+ Utility Extensions
+@use "sass:map";
+
+@import 'bootstrap/scss/utilities';
+
+// scss-docs-start caweb-root-variables
+:root {
+  @each $key, $value in $custom-colors {
+    --caweb-#{$key}: #{$value};
+  }
+
+  @each $key, $value in $social-media-colors {
+    --caweb-#{$key}: #{$value};
+  }
+
+  @each $key in ("50", "75") {
+    @if map-has-key($grays, $key) {
+      --bs-gray-#{$key}: #{map-get($grays, $key)};
+    }
+  }
+}
+// scss-docs-end caweb-root-variables
+
+// scss-docs-start custom-shade-and-gray-utilities
+$custom-utility-colors: ();
+
+@each $c, $val in $custom-colors {
+  $custom-utility-colors: map-merge(
+    $custom-utility-colors,
+    (
+      "#{$c}-light": tint-color($val, 20%),
+      "#{$c}-lighter": tint-color($val, 40%),
+      "#{$c}-lightest": tint-color($val, 60%),
+      "#{$c}-dark": darken($val, 4%),
+      "#{$c}-darker": darken($val, 7%),
+      "#{$c}-darkest": darken($val, 14%),
+    )
+  );
+}
+
+@each $key, $value in $grays {
+  $custom-utility-colors: map-merge(
+    $custom-utility-colors,
+    (
+      "gray-#{$key}": $value,
+    )
+  );
+}
+
+$utilities: map-merge(
+  $utilities,
+  (
+    "color": map-merge(
+      map-get($utilities, "color"),
+      (
+        values: map-merge(
+          map-get(map-get($utilities, "color"), "values"),
+          $custom-utility-colors
+        ),
+      )
+    ),
+    "background-color": map-merge(
+      map-get($utilities, "background-color"),
+      (
+        values: map-merge(
+          map-get(map-get($utilities, "background-color"), "values"),
+          $custom-utility-colors
+        ),
+      )
+    ),
+    "border-color": map-merge(
+      map-get($utilities, "border-color"),
+      (
+        values: map-merge(
+          map-get(map-get($utilities, "border-color"), "values"),
+          $custom-utility-colors
+        ),
+      )
+    ),
+  )
+);
+// scss-docs-end custom-shade-and-gray-utilities
+
+// scss-docs-start font-size-utilities
+$font-size: map-get($utilities, "font-size");
+$font-sizes: map-merge(
+  map-get($font-size, "values"),
+  (
+    7: $font-size-sm,
+    sm: $font-size-sm,
+    md: $font-size-base,
+    lg: $font-size-lg,
+  )
+);
+// scss-docs-end font-size-utilities
+
+// scss-docs-start custom-utility-registrations
+$utilities: map-merge(
+  $utilities,
+  (
+    "rotate": (
+      property: transform,
+      class: rotate,
+      values: $custom-rotations,
+    ),
+    "align": map-merge(
+      map-get($utilities, "align"),
+      (
+        values: join(
+          map-get(map-get($utilities, "align"), "values"),
+          $custom-alignments
+        ),
+      )
+    ),
+    "rounded": map-merge(
+      map-get($utilities, "rounded"),
+      (
+        values: map-merge(
+          map-get(map-get($utilities, "rounded"), "values"),
+          $custom-rounded-values
+        ),
+      )
+    ),
+    "text-style": (
+      class: text-decoration,
+      property: text-decoration-style,
+      values: $custom-text-decoration-styles,
+    ),
+    "font-size": map-merge(
+      $font-size,
+      (
+        values: $font-sizes,
+      )
+    ),
+    "cursor": (
+      property: cursor,
+      class: cursor,
+      values: $custom-cursors,
+    ),
+    "width": map-merge(
+      map-get($utilities, "width"),
+      (
+        values: map-merge(
+          map-get(map-get($utilities, "width"), "values"),
+          $custom-sizing-values
+        ),
+      )
+    ),
+    "height": map-merge(
+      map-get($utilities, "height"),
+      (
+        values: map-merge(
+          map-get(map-get($utilities, "height"), "values"),
+          $custom-sizing-values
+        ),
+      )
+    ),
+    "min-viewport-width": map-merge(
+      map-get($utilities, "min-viewport-width"),
+      (
+        values: map-merge(
+          map-get(map-get($utilities, "min-viewport-width"), "values"),
+          $custom-min-vw-values
+        ),
+      )
+    ),
+    "min-viewport-height": map-merge(
+      map-get($utilities, "min-viewport-height"),
+      (
+        values: map-merge(
+          map-get(map-get($utilities, "min-viewport-height"), "values"),
+          $custom-min-vh-values
+        ),
+      )
+    ),
+  )
+);
+// scss-docs-end custom-utility-registrations

@@ -1,0 +1,189 @@
+{
+  "footerLinks": {
+    "label": "Footer Navigation Links",
+    "type": "array",
+    "priority": 1,
+    "category": "Footer",
+    "description": "Array of footer link objects ({ label, href, title, target })",
+    "validation": {
+      "type": "any",
+      "allowRelative": true,
+      "itemField": "href"
+    }
+  },
+  "socialMediaLinks": {
+    "label": "Social Media Links",
+    "type": "array",
+    "priority": 1,
+    "control": "check",
+    "options": [
+      "email",
+      "facebook",
+      "github",
+      "instagram",
+      "linkedin",
+      "x",
+      "youtube"
+    ],
+    "labels": {
+      "email": "Email",
+      "facebook": "Facebook",
+      "github": "GitHub",
+      "instagram": "Instagram",
+      "linkedin": "LinkedIn",
+      "x": "X",
+      "youtube": "YouTube"
+    },
+    "category": "Footer",
+    "description": "Array of social media link objects ({ platform, href, target })"
+  },
+  "emailHref": {
+    "label": "Email URL",
+    "type": "string",
+    "priority": 2,
+    "if": { "arg": "socialMediaLinks", "includes": "email" },
+    "category": "Email",
+    "description": "Destination email address or mailto URL for Email",
+    "validation": {
+      "type": "email"
+    }
+  },
+  "facebookHref": {
+    "label": "Facebook URL",
+    "type": "string",
+    "priority": 3,
+    "if": { "arg": "socialMediaLinks", "includes": "facebook" },
+    "category": "Facebook",
+    "description": "Destination URL for Facebook",
+    "validation": {
+      "type": "url",
+      "domain": "facebook.com"
+    }
+  },
+  "facebookTarget": {
+    "label": "Facebook Target",
+    "type": "string",
+    "priority": 3,
+    "control": "select",
+    "options": ["_blank", "_self"],
+    "labels": { "_blank": "New Tab (_blank)", "_self": "Same Window (_self)" },
+    "if": { "arg": "socialMediaLinks", "includes": "facebook" },
+    "category": "Facebook",
+    "description": "Link target for Facebook"
+  },
+  "githubHref": {
+    "label": "GitHub URL",
+    "type": "string",
+    "priority": 4,
+    "if": { "arg": "socialMediaLinks", "includes": "github" },
+    "category": "GitHub",
+    "description": "Destination URL for GitHub",
+    "validation": {
+      "type": "url",
+      "domain": "github.com"
+    }
+  },
+  "githubTarget": {
+    "label": "GitHub Target",
+    "type": "string",
+    "priority": 4,
+    "control": "select",
+    "options": ["_blank", "_self"],
+    "labels": { "_blank": "New Tab (_blank)", "_self": "Same Window (_self)" },
+    "if": { "arg": "socialMediaLinks", "includes": "github" },
+    "category": "GitHub",
+    "description": "Link target for GitHub"
+  },
+  "instagramHref": {
+    "label": "Instagram URL",
+    "type": "string",
+    "priority": 5,
+    "if": { "arg": "socialMediaLinks", "includes": "instagram" },
+    "category": "Instagram",
+    "description": "Destination URL for Instagram",
+    "validation": {
+      "type": "url",
+      "domain": "instagram.com"
+    }
+  },
+  "instagramTarget": {
+    "label": "Instagram Target",
+    "type": "string",
+    "priority": 5,
+    "control": "select",
+    "options": ["_blank", "_self"],
+    "labels": { "_blank": "New Tab (_blank)", "_self": "Same Window (_self)" },
+    "if": { "arg": "socialMediaLinks", "includes": "instagram" },
+    "category": "Instagram",
+    "description": "Link target for Instagram"
+  },
+  "linkedinHref": {
+    "label": "LinkedIn URL",
+    "type": "string",
+    "priority": 6,
+    "if": { "arg": "socialMediaLinks", "includes": "linkedin" },
+    "category": "LinkedIn",
+    "description": "Destination URL for LinkedIn",
+    "validation": {
+      "type": "url",
+      "domain": "linkedin.com"
+    }
+  },
+  "linkedinTarget": {
+    "label": "LinkedIn Target",
+    "type": "string",
+    "priority": 6,
+    "control": "select",
+    "options": ["_blank", "_self"],
+    "labels": { "_blank": "New Tab (_blank)", "_self": "Same Window (_self)" },
+    "if": { "arg": "socialMediaLinks", "includes": "linkedin" },
+    "category": "LinkedIn",
+    "description": "Link target for LinkedIn"
+  },
+  "xHref": {
+    "label": "X URL",
+    "type": "string",
+    "priority": 7,
+    "if": { "arg": "socialMediaLinks", "includes": "x" },
+    "category": "X",
+    "description": "Destination URL for X",
+    "validation": {
+      "type": "url",
+      "domain": "x.com"
+    }
+  },
+  "xTarget": {
+    "label": "X Target",
+    "type": "string",
+    "priority": 7,
+    "control": "select",
+    "options": ["_blank", "_self"],
+    "labels": { "_blank": "New Tab (_blank)", "_self": "Same Window (_self)" },
+    "if": { "arg": "socialMediaLinks", "includes": "x" },
+    "category": "X",
+    "description": "Link target for X"
+  },
+  "youtubeHref": {
+    "label": "YouTube URL",
+    "type": "string",
+    "priority": 8,
+    "if": { "arg": "socialMediaLinks", "includes": "youtube" },
+    "category": "YouTube",
+    "description": "Destination URL for YouTube",
+    "validation": {
+      "type": "url",
+      "domain": "youtube.com"
+    }
+  },
+  "youtubeTarget": {
+    "label": "YouTube Target",
+    "type": "string",
+    "priority": 8,
+    "control": "select",
+    "options": ["_blank", "_self"],
+    "labels": { "_blank": "New Tab (_blank)", "_self": "Same Window (_self)" },
+    "if": { "arg": "socialMediaLinks", "includes": "youtube" },
+    "category": "YouTube",
+    "description": "Link target for YouTube"
+  }
+}

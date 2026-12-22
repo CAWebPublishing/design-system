@@ -1,0 +1,30 @@
+// src/styles/index.scss
+// CAWebPublishing Design System — Main Stylesheet Entry Point
+
+// scss-docs-start caweb-google-fonts
+@forward 'google-fonts';
+// scss-docs-end caweb-google-fonts
+
+// scss-docs-start caweb-icon-library
+@forward '../icon-library/style';
+// scss-docs-end caweb-icon-library
+
+// scss-docs-start caweb-bootstrap-core
+@forward 'bootstrap/index';
+// scss-docs-end caweb-bootstrap-core
+
+// scss-docs-start caweb-bootstrap-forced-colors
+@forward 'bootstrap-forced-colors-css/css/bootstrap-forced-colors.css';
+// scss-docs-end caweb-bootstrap-forced-colors
+
+// scss-docs-start caweb-animate-css
+@forward 'animate.css';
+// scss-docs-end caweb-animate-css
+
+// scss-docs-start caweb-typography-overrides
+@use 'type';
+// scss-docs-end caweb-typography-overrides
+
+// scss-docs-start caweb-theme-dark
+@use 'theme/dark';
+// scss-docs-end caweb-theme-dark

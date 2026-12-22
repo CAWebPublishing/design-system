@@ -1,0 +1,29 @@
+// src/styles/bootstrap/utils/_maps.scss
+// CAWebPublishing Design System — Bootstrap 5.3+ Map Overrides
+@use "sass:map";
+
+// scss-docs-start colors-map
+@each $c, $val in $custom-colors {
+  $colors: map-merge(
+    $colors,
+    (
+      "#{$c}-light": tint-color($val, 20%),
+      "#{$c}-lighter": tint-color($val, 40%),
+      "#{$c}-lightest": tint-color($val, 60%),
+      "#{$c}-dark": darken($val, 4%),
+      "#{$c}-darker": darken($val, 7%),
+      "#{$c}-darkest": darken($val, 14%),
+    )
+  );
+}
+// scss-docs-end colors-map
+
+// scss-docs-start theme-colors-map
+$theme-colors: map-merge-multiple(
+  $theme-colors,
+  $custom-colors,
+  $social-media-colors
+);
+// scss-docs-end theme-colors-map
+
+@import 'bootstrap/scss/maps';

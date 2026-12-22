@@ -1,0 +1,50 @@
+{
+  "officialTag": {
+    "label": "Official Tag",
+    "type": "string",
+    "category": "Utility Header",
+    "description": "Official tag text displayed next to the CA.gov logo"
+  },
+  "caGovHref": {
+    "label": "CA.gov Link URL",
+    "type": "string",
+    "category": "Utility Header",
+    "description": "Destination URL for the CA.gov logo link"
+  },
+  "caGovTitle": {
+    "label": "CA.gov Link Title",
+    "type": "string",
+    "category": "Utility Header",
+    "description": "Accessible title attribute for the CA.gov logo link"
+  },
+  "settingsLinks": {
+    "label": "Settings Links",
+    "type": "array",
+    "category": "Utility Header",
+    "description": "Links or action buttons displayed on the right side of the utility header"
+  },
+  "logoSrc": {
+    "label": "Organization Logo Image",
+    "type": "string",
+    "category": "Branding",
+    "description": "Organization banner logo image URL"
+  },
+  "logoAlt": {
+    "label": "Organization Logo Alt Text",
+    "type": "string",
+    "category": "Branding",
+    "description": "Accessible alt text for the organization logo"
+  },
+  "logoHref": {
+    "label": "Organization Logo Link URL",
+    "type": "string",
+    "category": "Branding",
+    "description": "Destination URL for the organization logo link"
+  },
+  "showSearch": {
+    "label": "Show Search Bar",
+    "type": "boolean",
+    "category": "Branding",
+    "description": "Toggle visibility of the header search form"
+  }
+}

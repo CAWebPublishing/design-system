@@ -1,0 +1,29 @@
+// src/styles/bootstrap/utils/_mixins.scss
+// CAWebPublishing Design System — Bootstrap 5.3+ Mixins
+@use "sass:map";
+
+@import 'bootstrap/scss/mixins';
+
+// scss-docs-start outline-mixin
+@mixin outline($size, $color: $outline-default-color) {
+  outline: $outline-default-style $size $color !important;
+}
+// scss-docs-end outline-mixin
+
+// scss-docs-start social-media-mixin
+@mixin social-media($hover: true) {
+  @each $social, $color in $social-media-colors {
+    &.ca-gov-icon-#{$social},
+    &.ca-gov-icon-share-#{$social} {
+      color: $color;
+
+      @if $hover {
+        &:hover,
+        &:focus {
+          color: darken($color, 10%);
+        }
+      }
+    }
+  }
+}
+// scss-docs-end social-media-mixin

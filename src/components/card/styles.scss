@@ -1,0 +1,12 @@
+// src/components/card/style.scss
+@import 'bootstrap/core';
+@import 'bootstrap/scss/card';
+
+.card-body,
+.card-footer {
+  font-size: 14px;
+}
+
+.card {
+  margin-bottom: 0;
+}

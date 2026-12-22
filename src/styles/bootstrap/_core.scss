@@ -1,0 +1,15 @@
+// src/styles/bootstrap/_core.scss
+// CAWebPublishing Design System — Bootstrap 5.3+ Core Tokens, Maps & Mixins (Zero CSS Output)
+
+// 1. Bootstrap functions first (needed by _variables and bootstrap/scss/variables)
+@import 'bootstrap/scss/functions';
+
+// 2. Load custom design system variables & overrides into scope
+@import 'variables';
+@import 'variables-dark';
+
+// 3. Bootstrap core variables, maps, and mixins
+@import 'bootstrap/scss/variables';
+@import 'bootstrap/scss/variables-dark';
+@import 'utils/maps';
+@import 'utils/mixins';

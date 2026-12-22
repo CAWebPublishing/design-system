@@ -1,0 +1,32 @@
+// src/semantics/footer/_mobile-controls.scss
+
+// scss-docs-start caweb-footer-mobile-controls
+footer.global-footer {
+  // Mobile
+  @media (max-width: $breakpoint-lg) {
+    a {
+      padding: 0;
+    }
+
+    .d-flex {
+      flex-direction: column;
+    }
+
+    .footer-links {
+      flex-direction: column;
+
+      .nav-item {
+        align-self: start;
+
+        &:first-child {
+          margin: 0.5rem 0;
+        }
+      }
+    }
+
+    .social-share-links {
+      margin: 0.5rem 0;
+    }
+  }
+}
+// scss-docs-end caweb-footer-mobile-controls

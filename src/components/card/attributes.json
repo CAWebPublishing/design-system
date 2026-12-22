@@ -1,0 +1,210 @@
+{
+    "attrs": {
+        "classnames": [
+            "card"
+        ]
+    },
+    "layout": {
+        "name": "Card Style",
+        "description": "Here you can choose the style in which to display the card.",
+        "control": {
+            "type": "select",
+            "labels": {
+                "default": "Default",
+                "overstated": "Overstated",
+                "understated": "Understated",
+                "standout": "Standout",
+                "custom": "Custom"
+            }
+        },
+        "options": [
+            "default",
+            "overstated",
+            "understated",
+            "standout", 
+            "custom"
+        ],
+        "attrs": {
+            "classnames": [
+                {
+                    "notWhen": "custom",
+                    "template": "card-{{value}}"
+                },
+                {
+                    "when": "custom",
+                    "class": "card-default"
+                }
+
+            ]
+        },
+        "divi": {
+            "d4": "card_layout",
+            "group": "mainStyle"
+        }
+    },
+    "showImage": {
+        "name": "Include Image",
+        "control": {
+            "type": "inline-radio",
+            "labels": {
+                "on": "On",
+                "off": "Off"
+            }
+        },
+        "options": ["on", "off"],
+        "divi": {
+            "type": "toggle",
+            "group": "mainStyle"
+        }
+    },
+    "image": {
+        "name": "Featured Image",
+        "control": {
+            "type": "file",
+            "accept": "image/*"
+        },
+        "if": {
+            "arg": "showImage",
+            "eq": "on"
+        },
+        "divi": {
+            "type": "upload",
+            "group": "mainStyle",
+            "d4": "featured_image"
+        }
+    },
+    "showTitle": {
+        "name": "Include Header",
+        "control": {
+            "type": "inline-radio",
+            "labels": {
+                "on": "On",
+                "off": "Off"
+            }
+        },
+        "options": ["on", "off"],
+        "divi": {
+            "type": "toggle",
+            "d4": "include_header"
+        }
+    },
+    "title": {
+        "name": "Title",
+        "control": "text",
+        "if": {
+            "arg": "showTitle",
+            "eq": "on"
+        }
+    },
+    "titleHeadingLevel": {
+        "name": "Heading Level",
+        "control": "select",
+        "options": ["h1", "h2", "h3", "h4", "h5"],
+        "if": {
+            "arg": "showTitle",
+            "eq": "on"
+        },
+        "divi": {
+            "d4": "heading_size"
+        }
+    },
+    "titleColor": {
+        "name": "Heading Color",
+        "control": "color",
+        "if": {
+            "arg": "showTitle",
+            "eq": "on"
+        },
+        "divi": {
+            "d4": "text_color"
+        }
+    },
+    "content": {
+        "name": "Content",
+        "control": "text",
+        "divi": {
+            "type": "richtext"
+        }
+    },
+    "contentBgColor": {
+        "name": "Card Color",
+        "control": "color",
+        "if": {
+            "arg": "layout",
+            "eq": "custom"
+        },
+        "divi": {
+            "d4": "card_color"
+        }
+    },
+    "showButton": {
+        "name": "Show Button",
+        "control": {
+            "type": "inline-radio",
+            "labels": {
+                "on": "On",
+                "off": "Off"
+            }
+        },
+        "options": ["on", "off"],
+        "divi": {
+            "type": "toggle",
+            "group": "mainContent"
+        }
+    },
+    "buttonLinkText": {
+        "name": "Button Text",
+        "control": "text",
+        "if": {
+            "arg": "showButton",
+            "eq": "on"
+        },
+        "divi": {
+            "d4": "button_text",
+            "group": "mainContent"
+        }
+    },
+    "buttonUrl": {
+        "name": "Button URL",
+        "control": "text",
+        "if": {
+            "arg": "showButton",
+            "eq": "on"
+        },
+        "divi": {
+            "d4": "button_link",
+            "group": "mainContent"
+        }
+    },
+    "showFooter": {
+        "name": "Include Footer",
+        "control": {
+            "type": "inline-radio",
+            "labels": {
+                "on": "On",
+                "off": "Off"
+            }
+        },
+        "options": ["on", "off"],
+        "divi": {
+            "type": "toggle",
+            "d4": "include_footer"
+        }
+    },
+    "footerText": {
+        "name": "Footer Text",
+        "control": "text",
+        "if": {
+            "arg": "showFooter",
+            "eq": "on"
+        }
+    },
+    "footerColor": {
+        "name": "Footer Color",
+        "control": "color",
+        "if": {
+            "arg": "showFooter",
+            "eq": "on"
+        }
+    }
+}

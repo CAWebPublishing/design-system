@@ -1,0 +1,21 @@
+{
+  "menu": {
+    "label": "Navigation Menu",
+    "type": "string",
+    "control": "select",
+    "options": ["singlelevel", "dropdown", "megadropdown"],
+    "labels": {
+      "singlelevel": "Single Level",
+      "dropdown": "Drop Down",
+      "megadropdown": "Mega Drop Down"
+    },
+    "category": "Navigation",
+    "description": "Display style for the primary navigation menu"
+  },
+  "items": {
+    "label": "Navigation Menu Items",
+    "type": "array",
+    "category": "Navigation",
+    "description": "Array of top-level navigation items ({ label, href, title, target, active, children })"
+  }
+}

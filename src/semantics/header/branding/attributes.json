@@ -1,0 +1,26 @@
+{
+  "logoSrc": {
+    "label": "Organization Logo Image",
+    "type": "string",
+    "category": "Branding",
+    "description": "Organization banner logo image URL"
+  },
+  "logoAlt": {
+    "label": "Organization Logo Alt Text",
+    "type": "string",
+    "category": "Branding",
+    "description": "Accessible alt text for the organization logo"
+  },
+  "logoHref": {
+    "label": "Organization Logo Link URL",
+    "type": "string",
+    "category": "Branding",
+    "description": "Destination URL for the organization logo link"
+  },
+  "showSearch": {
+    "label": "Show Search Bar",
+    "type": "boolean",
+    "category": "Branding",
+    "description": "Toggle visibility of the header search form"
+  }
+}

@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+
+# Build & package outputs
+dist/
+build/
+*.tgz
+*.tsbuildinfo
+
+# Storybook static build & logs
+storybook-static/
+debug-storybook.log
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+notes.txt
+
+# Test coverage & caches
+coverage/
+.nyc_output/
+.cache/
+.eslintcache
+.stylelintcache
+
+# Environment & local overrides
+.env
+.env.*
+!.env.example
+
+# Editor & OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.swo

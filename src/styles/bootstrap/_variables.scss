@@ -1,0 +1,197 @@
+// src/styles/bootstrap/_variables.scss
+// CAWebPublishing Design System — Custom Colors, Tokens & Bootstrap 5.3+ Variable Overrides
+
+// =============================================================================
+// 1. CAWebPublishing Core Brand Colors
+// =============================================================================
+// scss-docs-start caweb-brand-colors
+$main: #046b99 !default;
+$alt: #eef8fb !default;
+$highlight: #fdb81e !default;
+$standout: #323a45 !default;
+// scss-docs-end caweb-brand-colors
+
+// scss-docs-start caweb-custom-colors-map
+$custom-colors: (
+  "main": $main,
+  "alt": $alt,
+  "highlight": $highlight,
+  "standout": $standout,
+) !default;
+// scss-docs-end caweb-custom-colors-map
+
+// =============================================================================
+// 2. Social Media Colors & Map
+// =============================================================================
+// scss-docs-start caweb-social-colors
+$facebook: #3d77ea !default;
+$twitter: #000 !default;
+$googleplus: #dc4a38 !default;
+$flickr: #0063dc !default;
+$linkedin: #0976b4 !default;
+$instagram: #e73476 !default;
+$snapchat: #fffc00 !default;
+$youtube: #e73323 !default;
+$pinterest: #cc2127 !default;
+$vimeo: #1ab7ea !default;
+$email: #888 !default;
+$github: #25292e !default;
+// scss-docs-end caweb-social-colors
+
+// scss-docs-start caweb-social-media-colors-map
+$social-media-colors: (
+  "facebook": $facebook,
+  "twitter": $twitter,
+  "googleplus": $googleplus,
+  "flickr": $flickr,
+  "linkedin": $linkedin,
+  "instagram": $instagram,
+  "snapchat": $snapchat,
+  "youtube": $youtube,
+  "pinterest": $pinterest,
+  "vimeo": $vimeo,
+  "email": $email,
+  "github": $github,
+) !default;
+// scss-docs-end caweb-social-media-colors-map
+
+// =============================================================================
+// 3. Gray Color Palette & Bootstrap $grays Map Override
+// =============================================================================
+// scss-docs-start gray-color-variables
+$gray-50: #fafafa !default;
+$gray-75: #f3f3f4 !default;
+$gray-100: #ededef !default;
+$gray-200: #d4d4d7 !default;
+$gray-300: #bcbbc1 !default;
+$gray-400: #a4a3ab !default;
+$gray-500: #898891 !default;
+$gray-600: #72717c !default;
+$gray-700: #5e5e6a !default;
+$gray-800: #4a4958 !default;
+$gray-900: #3b3a48 !default;
+// scss-docs-end gray-color-variables
+
+// scss-docs-start gray-colors-map
+$grays: (
+  "50": $gray-50,
+  "75": $gray-75,
+  "100": $gray-100,
+  "200": $gray-200,
+  "300": $gray-300,
+  "400": $gray-400,
+  "500": $gray-500,
+  "600": $gray-600,
+  "700": $gray-700,
+  "800": $gray-800,
+  "900": $gray-900,
+) !default;
+// scss-docs-end gray-colors-map
+
+// =============================================================================
+// 4. Breakpoints & Bootstrap $grid-breakpoints Map Override
+// =============================================================================
+// scss-docs-start grid-breakpoints-variables
+$breakpoint-xs: 0 !default;
+$breakpoint-sm: 576px !default;
+$breakpoint-md: 768px !default;
+$breakpoint-lg: 992px !default;
+$breakpoint-xl: 1200px !default;
+$breakpoint-xxl: 1400px !default;
+// scss-docs-end grid-breakpoints-variables
+
+// scss-docs-start grid-breakpoints
+$grid-breakpoints: (
+  xs: $breakpoint-xs,
+  sm: $breakpoint-sm,
+  md: $breakpoint-md,
+  lg: $breakpoint-lg,
+  xl: $breakpoint-xl,
+  xxl: $breakpoint-xxl,
+) !default;
+// scss-docs-end grid-breakpoints
+
+// =============================================================================
+// 5. Typography, Spacing & Component Overrides
+// =============================================================================
+// scss-docs-start ratio-variables
+$ratio: 0.1vw !default;
+// scss-docs-end ratio-variables
+
+// scss-docs-start font-variables
+$font-family-sans-serif: "Public Sans", system-ui, -apple-system, "Segoe UI", "Roboto", "Helvetica Neue", "Noto Sans", sans-serif !default;
+$font-size-base: 1.125rem !default;
+// scss-docs-end font-variables
+
+// scss-docs-start headings-variables
+$headings-margin-bottom: 0 !default;
+$headings-font-weight: 700 !default;
+// scss-docs-end headings-variables
+
+// scss-docs-start spacer-variables
+$spacer: 1rem !default;
+// scss-docs-end spacer-variables
+
+// scss-docs-start dropdown-item-variables
+$dropdown-item-padding-y: $spacer * .5 !default;
+$dropdown-item-padding-x: $spacer !default;
+// scss-docs-end dropdown-item-variables
+
+// scss-docs-start navigation-variables
+$nav-link-padding-y: 1rem !default;
+$nav-link-padding-x: 1rem !default;
+$nav-link-font-size: 1rem !default;
+$nav-link-color: $main !default;
+$nav-link-hover-color: var(--bs-main-darker) !default;
+// scss-docs-end navigation-variables
+
+// scss-docs-start outline-variables
+$outline-default-style: solid !default;
+$outline-default-color: #0D81CE !default;
+// scss-docs-end outline-variables
+
+// scss-docs-start card-variables
+$card-title-spacer-y: 0 !default;
+// scss-docs-end card-variables
+
+// =============================================================================
+// 6. Custom Utility Value Maps & Lists
+// =============================================================================
+// scss-docs-start custom-utility-values
+$custom-rotations: (
+  90: rotate(90deg),
+  180: rotate(180deg),
+  270: rotate(270deg),
+) !default;
+
+$custom-alignments: sub super !default;
+
+$custom-rounded-values: (
+  25: 25%,
+  50: 50%,
+  75: 75%,
+  100: 100%,
+) !default;
+
+$custom-text-decoration-styles: dotted solid dashed wavy !default;
+
+$custom-cursors: default pointer grab crosshair !default;
+
+$custom-sizing-values: (
+  0: 0%,
+  33: 33%,
+  66: 66%,
+) !default;
+
+$custom-min-vw-values: (
+  0: 0vw,
+  33: 33vw,
+  66: 66vw,
+) !default;
+
+$custom-min-vh-values: (
+  0: 0vh,
+  33: 33vh,
+  66: 66vh,
+) !default;
+// scss-docs-end custom-utility-values

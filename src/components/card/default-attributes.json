@@ -1,0 +1,17 @@
+{
+    "layout": "default",
+    "showImage": "off",
+    "image": "",
+    "showTitle": "off",
+    "title": "",
+    "titleHeadingLevel": "h4",
+    "titleColor": "",
+    "content": "",
+    "contentBgColor": "",
+    "showButton": "off",
+    "buttonLinkText": "",
+    "buttonUrl": "#",
+    "showFooter": "off",
+    "footerText": "",
+    "footerColor": ""
+}

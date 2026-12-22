@@ -1,0 +1,21 @@
+{
+  "officialTag": "Official CAWebPublishing Design System",
+  "caGovHref": "https://caweb.cdt.ca.gov",
+  "caGovTitle": "CAWebPublishing Design System website",
+  "settingsLinks": [
+    {
+      "label": "Contact Us",
+      "href": "/contact",
+      "external": false
+    },
+    {
+      "label": "Documentation",
+      "href": "https://ca.gov",
+      "external": true
+    }
+  ],
+  "logoSrc": "logo.png",
+  "logoAlt": "Organization Logo Alt text",
+  "logoHref": "/",
+  "showSearch": true
+}

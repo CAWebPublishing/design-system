@@ -1,0 +1,38 @@
+// src/styles/bootstrap/index.scss
+// CAWebPublishing Design System — Bootstrap 5.3+ Core Foundation
+
+// 1. Core functions, custom variables, maps, and mixins
+@import 'core';
+
+// 2. Custom utility definitions
+@import 'utils/utilities';
+
+// 3. Core layout, primitives & backend/shared UI modules
+@import 'bootstrap/scss/root';
+@import 'bootstrap/scss/reboot';
+@import 'bootstrap/scss/type';
+@import 'bootstrap/scss/images';
+@import 'bootstrap/scss/containers';
+@import 'bootstrap/scss/grid';
+@import 'bootstrap/scss/tables';
+@import 'bootstrap/scss/forms';
+@import 'bootstrap/scss/buttons';
+@import 'bootstrap/scss/transitions';
+@import 'bootstrap/scss/breadcrumb';
+@import 'bootstrap/scss/pagination';
+@import 'bootstrap/scss/progress';
+@import 'bootstrap/scss/list-group';
+@import 'bootstrap/scss/close';
+@import 'bootstrap/scss/toasts';
+@import 'bootstrap/scss/modal';
+@import 'bootstrap/scss/tooltip';
+@import 'bootstrap/scss/popover';
+@import 'bootstrap/scss/spinners';
+@import 'bootstrap/scss/offcanvas';
+@import 'bootstrap/scss/placeholders';
+
+// 4. Helpers
+@import 'bootstrap/scss/helpers';
+
+// 5. Utilities API
+@import 'bootstrap/scss/utilities/api';

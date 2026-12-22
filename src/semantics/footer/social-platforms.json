@@ -1,0 +1,37 @@
+{
+  "email": {
+    "label": "Email",
+    "domain": "",
+    "href": ""
+  },
+  "facebook": {
+    "label": "Facebook",
+    "domain": "facebook.com",
+    "href": ""
+  },
+  "github": {
+    "label": "GitHub",
+    "domain": "github.com",
+    "href": ""
+  },
+  "instagram": {
+    "label": "Instagram",
+    "domain": "instagram.com",
+    "href": ""
+  },
+  "linkedin": {
+    "label": "LinkedIn",
+    "domain": "linkedin.com",
+    "href": ""
+  },
+  "x": {
+    "label": "X",
+    "domain": "x.com",
+    "href": ""
+  },
+  "youtube": {
+    "label": "YouTube",
+    "domain": "youtube.com",
+    "href": ""
+  }
+}
