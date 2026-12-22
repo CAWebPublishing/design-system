@@ -10,7 +10,8 @@
     "schema:attributes": "node scripts/generate-attributes-schema.js",
     "schema:attributes:check": "node scripts/generate-attributes-schema.js --check",
     "clean:icons": "node scripts/icons/clean-icons.js",
-    "optimize:svg": "node scripts/icons/optimize-svg.js src/icon-library/fonts/CaGov.svg"
+    "optimize:svg": "node scripts/icons/optimize-svg.js src/icon-library/fonts/CaGov.svg",
+    "listFiles": "find src scripts schemas .storybook -maxdepth 4 -not -path '*/.*' | sort"
   },
   "peerDependencies": {
     "bootstrap": "^5.3.9",
