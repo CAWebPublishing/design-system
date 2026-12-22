@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import MiniCssExtractPlugin from 'mini-css-extract-plugin';
 import posthtmlInclude from 'posthtml-include';
-
+import CssMinimizerPlugin from 'css-minimizer-webpack-plugin';
+import TerserPlugin from 'terser-webpack-plugin';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const defaultSrcDir = path.resolve(__dirname, 'src');
@@ -211,7 +212,10 @@ class RemoveEmptySchemeScriptsPlugin {
         },
         (assets) => {
           for (const filename of Object.keys(assets)) {
-            if (/^colorschemes\/.+\.js(\.map)?$/.test(filename)) {
+            if (
+              /^colorschemes\/.+\.js(\.map)?$/.test(filename) ||
+              /\.LICENSE\.txt$/i.test(filename)
+            ) {
               compilation.deleteAsset(filename);
             }
           }
@@ -235,57 +239,114 @@ const schemeEntries = fs.existsSync(colorschemesDir)
     )
   : {};
 
-// Default export for standalone Webpack CLI builds
-export default {
-  mode: 'production',
-  entry: {
-    index: path.join(defaultSrcDir, 'scripts', 'index.js'),
-    ...schemeEntries,
-  },
-  output: {
-    path: path.resolve(__dirname, 'build'),
-    filename: '[name].js',
-    clean: true,
-    module: true,
-    library: {
-      type: 'module',
+  const createBuildConfig = (mode, { clean = false } = {}) => {
+  const isProduction = mode === 'production';
+
+  return {
+    name: mode,
+    mode,
+    entry: {
+      index: path.join(defaultSrcDir, 'scripts', 'index.js'),
+      ...schemeEntries,
     },
-  },
-  experiments: {
-    outputModule: true,
-  },
-  externals: {
-    react: 'react',
-    'react-dom': 'react-dom',
-    'react/jsx-runtime': 'react/jsx-runtime',
-  },
-  resolve: createSharedResolve(),
-  module: {
-    rules: [
-      {
-        test: /\.jsx?$/i,
-        exclude: [/node_modules/, /\.stories\.jsx?$/i],
-        use: {
-          loader: 'babel-loader',
-          options: {
-            presets: [
-              ['@babel/preset-env', { targets: 'defaults' }],
-              ['@babel/preset-react', { runtime: 'automatic' }],
-            ],
+    stats: {
+      children: false,
+    },
+    devtool: isProduction ? false : 'source-map',
+    output: {
+      path: path.resolve(__dirname, 'build'),
+      filename: isProduction ? '[name].min.js' : '[name].js',
+      clean,
+      module: true,
+      library: {
+        type: 'module',
+      },
+    },
+    experiments: {
+      outputModule: true,
+    },
+    externals: {
+      react: 'react',
+      'react-dom': 'react-dom',
+      'react/jsx-runtime': 'react/jsx-runtime',
+    },
+    resolve: createSharedResolve(),
+    module: {
+      rules: [
+        {
+          test: /\.jsx?$/i,
+          exclude: [/node_modules/, /\.stories\.jsx?$/i],
+          use: {
+            loader: 'babel-loader',
+            options: {
+              presets: [
+                ['@babel/preset-env', { targets: 'defaults' }],
+                ['@babel/preset-react', { runtime: 'automatic' }],
+              ],
+            },
           },
         },
-      },
-      ...getSharedModuleRules({
-        scss: {
-          extractLoader: MiniCssExtractPlugin.loader,
-        },
+        ...getSharedModuleRules({
+          scss: {
+            extractLoader: MiniCssExtractPlugin.loader,
+            sassOptions: {
+              sassOptions: {
+                style: isProduction ? 'compressed' : 'expanded',
+              },
+            },
+          },
+        }),
+      ],
+    },
+    optimization: {
+      minimize: isProduction,
+      minimizer: [
+        '...',
+        ...(isProduction
+          ? [
+              new TerserPlugin({
+                extractComments: false,
+                terserOptions: {
+                  compress: {
+                    passes: 2,
+                  },
+                  format: {
+                    comments: false,
+                  },
+                },
+              }),
+              new CssMinimizerPlugin({
+                test: /\.min\.css$/i,
+                minimizerOptions: {
+                  preset: [
+                    'default',
+                    {
+                      discardComments: { removeAll: true },
+                    },
+                  ],
+                },
+              })
+            ]
+          : []),
+      ],
+    },
+    plugins: [
+      new MiniCssExtractPlugin({
+        filename: isProduction ? '[name].min.css' : '[name].css',
       }),
+      new RemoveEmptySchemeScriptsPlugin(),
     ],
-  },
-  plugins: [
-    new MiniCssExtractPlugin({
-      filename: '[name].css',
-    }),
-    new RemoveEmptySchemeScriptsPlugin(),
-  ],
+  };
+};
+
+// Default export for standalone Webpack CLI builds
+export default (env = {}, argv = {}) => {
+  if (argv.mode === 'development' || argv.mode === 'production') {
+    return createBuildConfig(argv.mode, { clean: true });
+  }
+
+  return [
+    createBuildConfig('development', { clean: true }),
+    createBuildConfig('production', { clean: false }),
+  ];
 };

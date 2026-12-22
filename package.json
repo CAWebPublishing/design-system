@@ -1,13 +1,32 @@
 {
   "name": "@caweb/design-system",
+  "version": "0.0.1",
   "type": "module",
+  "main": "./build/index.js",
+  "module": "./build/index.js",
+  "files": [
+    "build",
+    "schemas"
+  ],
+  "exports": {
+    ".": {
+      "import": "./build/index.js",
+      "default": "./build/index.js"
+    },
+    "./min": "./build/index.min.js",
+    "./colorschemes/*": "./build/colorschemes/*.css",
+    "./colorschemes/*.min": "./build/colorschemes/*.min.css",
+    "./fonts/*": "./build/fonts/*",
+    "./images/*": "./build/images/*",
+    "./schemas/*": "./schemas/*"
+  },
   "scripts": {
     "storybook": "storybook",
     "design": "storybook dev -h danny.com -p 9090",
     "export:divi": "node scripts/storybook-to-divi.js src/components ../wpe/wp-content/themes/CAWeb/divi/src/modules caweb --clean",
-    "webpack": "webpack build",
+    "build": "webpack build",
     "build:prod": "webpack build --mode production",
-    "build:dev": "webpack build",
+    "build:dev": "webpack build --mode development",
     "create:component": "node scripts/create-component.js",
     "schema:attributes": "node scripts/generate-attributes-schema.js",
     "schema:attributes:check": "node scripts/generate-attributes-schema.js --check",
@@ -32,7 +51,8 @@
     "babel-loader": "^10.1.1",
     "bootstrap-forced-colors-css": "^1.0.7",
     "css-loader": "^7.1.5",
-    "html-loader": "^5.1.0",
+    "css-minimizer-webpack-plugin": "^8.0.0",
+    "html-loader": "^3.1.2",
     "mini-css-extract-plugin": "^2.10.2",
     "posthtml-include": "^2.0.1",
     "posthtml-loader": "^2.0.1",
@@ -41,7 +61,8 @@
     "sass-loader": "^17.1.1",
     "storybook": "^11.0.7",
     "style-loader": "^4.0.0",
-    "svgo": "^4.1.0",
+    "svgo": "^3.0.3",
+    "terser-webpack-plugin": "^5.6.1",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "webpack": "^5.114.1",
     "webpack-cli": "^7.3.3"
