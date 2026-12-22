@@ -9,6 +9,7 @@ build/
 
 # Storybook static build & logs
 storybook-static/
+.storybook/storybook.lock
 debug-storybook.log
 
 # Logs
