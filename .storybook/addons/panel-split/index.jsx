@@ -1,25 +1,50 @@
 // .storybook/addons/panel-split/index.jsx
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { addons, types, useStorybookApi } from 'storybook/manager-api';
+import builderConfig from './builder.json';
+import {
+  contextMenuStyle,
+  contextMenuHeaderStyle,
+  contextMenuItemStyle,
+  contextMenuDividerStyle,
+  panelRootStyle,
+  toolbarStyle,
+  toolbarSelectStyle,
+  toolbarButtonStyle,
+  panesRowStyle,
+  leftPaneStyle,
+  dividerStyle,
+  rightPaneStyle,
+  popoutBodyStyle,
+  popoutNoticeStyle,
+} from './styles.js';
 
 const ADDON_ID = 'caweb/panel-split';
 const PANEL_ID = `${ADDON_ID}/panel`;
 const OPEN_SPLIT_EVENT = `${ADDON_ID}/open`;
+const OPEN_POPOUT_EVENT = `${ADDON_ID}/popout`;
 const STORAGE_KEY = 'caweb:panel-split:state';
 
-const KNOWN_LABELS = {
-  'caweb/attribute-builder/panel': 'Attribute Builder',
-  'caweb/element-builder/panel': 'Element Builder',
-  'storybook/controls/panel': 'Controls',
-  'storybook/actions/panel': 'Actions',
-  'storybook/interactions/panel': 'Interactions',
-};
+const PANEL_TITLE = builderConfig.panel?.title || 'Split View';
+const KNOWN_LABELS = builderConfig.knownLabels || {};
+const MIN_RATIO = builderConfig.resize?.minRatio ?? 20;
+const MAX_RATIO = builderConfig.resize?.maxRatio ?? 80;
+const POPOUT_WINDOW_NAME =
+  builderConfig.popout?.windowName || 'caweb-storybook-panel-popout';
+const POPOUT_SINGLE_WIDTH = builderConfig.popout?.singleWidth ?? 860;
+const POPOUT_SPLIT_WIDTH = builderConfig.popout?.splitWidth ?? 1280;
+const POPOUT_HEIGHT = builderConfig.popout?.height ?? 820;
+const POPOUT_POLL_MS = builderConfig.popout?.pollIntervalMs ?? 300;
+const MENU_OFFSET_X = (builderConfig.contextMenu?.width ?? 225) + 10;
+const MENU_ROW_HEIGHT = builderConfig.contextMenu?.rowHeight ?? 32;
+const MENU_BASE_HEIGHT = builderConfig.contextMenu?.baseHeight ?? 56;
 
 const DEFAULT_SPLIT = {
   open: false,
-  leftId: 'caweb/attribute-builder/panel',
-  rightId: 'caweb/element-builder/panel',
-  ratio: 50,
+  leftId: builderConfig.panel?.defaultLeftId || 'caweb/attribute-builder/panel',
+  rightId: builderConfig.panel?.defaultRightId || 'caweb/element-builder/panel',
+  ratio: builderConfig.panel?.defaultRatio ?? 50,
 };
 
 function resolveTitleText(rawTitle, id, domLabel = '') {
@@ -39,10 +64,10 @@ function resolveTitleText(rawTitle, id, domLabel = '') {
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
-function getRegisteredPanels() {
+function getRegisteredPanels({ includeSplit = false } = {}) {
   const map = addons.getElements(types.PANEL) || {};
   return Object.entries(map)
-    .filter(([id]) => id !== PANEL_ID)
+    .filter(([id]) => includeSplit || id !== PANEL_ID)
     .map(([id, entry]) => ({
       id,
       entry,
@@ -90,6 +115,59 @@ function writeSavedSplit(next) {
   }
 }
 
+function isDockedPanelVisible(api) {
+  const layoutState = api.getLayoutState?.();
+  if (typeof layoutState?.showPanel === 'boolean') {
+    return layoutState.showPanel;
+  }
+  const currentState = api.getCurrentState?.();
+  if (typeof currentState?.layout?.showPanel === 'boolean') {
+    return currentState.layout.showPanel;
+  }
+  return Boolean(document.getElementById('storybook-panel-root'));
+}
+
+function setDockedPanelVisible(api, visible) {
+  if (typeof api.setOptions === 'function') {
+    api.setOptions({ showPanel: visible });
+  }
+  if (typeof api.togglePanel === 'function' && isDockedPanelVisible(api) !== visible) {
+    api.togglePanel(visible);
+  }
+}
+
+function syncHeadStyles(sourceDoc, targetDoc) {
+  targetDoc.head.querySelectorAll('[data-caweb-copied-style]').forEach((el) => el.remove());
+  sourceDoc.head.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
+    const clone = targetDoc.importNode(node, true);
+    clone.setAttribute('data-caweb-copied-style', 'true');
+    targetDoc.head.appendChild(clone);
+  });
+}
+
+function preparePopoutDocument(popup, titleText) {
+  const doc = popup.document;
+  doc.title = `${titleText} — Storybook`;
+  doc.documentElement.style.height = '100%';
+  doc.body.style.height = '100%';
+  doc.body.style.margin = '0';
+  doc.body.style.fontFamily =
+    '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  doc.body.style.background = '#fff';
+  syncHeadStyles(document, doc);
+
+  let root = doc.getElementById('caweb-panel-popout-root');
+  if (!root) {
+    root = doc.createElement('div');
+    root.id = 'caweb-panel-popout-root';
+    root.style.height = '100%';
+    root.style.width = '100%';
+    doc.body.innerHTML = '';
+    doc.body.appendChild(root);
+  }
+  return root;
+}
+
 function PaneHost({ entry, active }) {
   if (typeof entry?.render !== 'function') {
     return null;
@@ -106,17 +184,23 @@ function SplitContextMenu() {
       const btn = e.target?.closest?.('button[role="tab"], [id^="tabbutton-"]');
       if (!btn) return;
 
-      const panels = getRegisteredPanels();
-      const source = matchPanelByTabButton(btn, panels);
+      const allPanels = getRegisteredPanels({ includeSplit: true });
+      const source = matchPanelByTabButton(btn, allPanels);
       if (!source) return;
 
       e.preventDefault();
-      const targets = panels.filter((p) => p.id !== source.id);
-      if (targets.length === 0) return;
+      const targets =
+        source.id === PANEL_ID
+          ? []
+          : allPanels.filter((p) => p.id !== PANEL_ID && p.id !== source.id);
 
+      const itemCount = targets.length + 1;
       setMenu({
-        x: Math.min(e.clientX, window.innerWidth - 230),
-        y: Math.min(e.clientY, window.innerHeight - (targets.length * 30 + 48)),
+        x: Math.min(e.clientX, window.innerWidth - MENU_OFFSET_X),
+        y: Math.min(
+          e.clientY,
+          window.innerHeight - (itemCount * MENU_ROW_HEIGHT + MENU_BASE_HEIGHT)
+        ),
         source,
         targets,
       });
@@ -143,70 +227,192 @@ function SplitContextMenu() {
     <div
       role="menu"
       onClick={(e) => e.stopPropagation()}
-      style={{
-        position: 'fixed',
-        top: Math.max(8, menu.y),
-        left: Math.max(8, menu.x),
-        zIndex: 99999,
-        minWidth: 215,
-        padding: 4,
-        background: '#fff',
-        border: '1px solid #c9d1d9',
-        borderRadius: 6,
-        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.14)',
-        fontSize: 12,
-      }}
+      style={contextMenuStyle(menu.x, menu.y)}
     >
-      <div
-        style={{
-          padding: '4px 8px',
-          fontSize: 11,
-          fontWeight: 700,
-          color: '#57606a',
-          borderBottom: '1px solid #eaeef2',
-          marginBottom: 4,
+      <div style={contextMenuHeaderStyle}>{menu.source.label}</div>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => {
+          addons.getChannel().emit(OPEN_POPOUT_EVENT, {
+            panelId: menu.source.id,
+            label: menu.source.label,
+          });
+          setMenu(null);
         }}
+        style={contextMenuItemStyle}
       >
-        Split “{menu.source.label}” with…
-      </div>
-      {menu.targets.map((target) => (
-        <button
-          key={target.id}
-          type="button"
-          role="menuitem"
-          onClick={() => {
-            const current = readSavedSplit();
-            const next = {
-              ...current,
-              open: true,
-              leftId: menu.source.id,
-              rightId: target.id,
-            };
-            writeSavedSplit(next);
-            addons.getChannel().emit(OPEN_SPLIT_EVENT, next);
-            api.setSelectedPanel(PANEL_ID);
-            setMenu(null);
-          }}
-          style={{
-            display: 'block',
-            width: '100%',
-            textAlign: 'left',
-            padding: '6px 8px',
-            border: 'none',
-            background: 'transparent',
-            borderRadius: 4,
-            fontSize: 12,
-            cursor: 'pointer',
-          }}
-        >
-          {target.label}
-        </button>
-      ))}
+        ↗ Pop out “{menu.source.label}”
+      </button>
+      {menu.targets.length > 0 && (
+        <>
+          <div style={contextMenuDividerStyle} />
+          <div style={contextMenuHeaderStyle}>Split with…</div>
+          {menu.targets.map((target) => (
+            <button
+              key={target.id}
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                const current = readSavedSplit();
+                const next = {
+                  ...current,
+                  open: true,
+                  leftId: menu.source.id,
+                  rightId: target.id,
+                };
+                writeSavedSplit(next);
+                addons.getChannel().emit(OPEN_SPLIT_EVENT, next);
+                api.setSelectedPanel(PANEL_ID);
+                setMenu(null);
+              }}
+              style={contextMenuItemStyle}
+            >
+              {target.label}
+            </button>
+          ))}
+        </>
+      )}
     </div>
   );
 }
 
-function SplitViewPanel({ active }) {
+function PopoutManager() {
+  const api = useStorybookApi();
+  const popupRef = useRef(null);
+  const activePopoutRef = useRef(null);
+  const [popout, setPopout] = useState(null);
+
+  const restoreDocked = (targetPanelId) => {
+    if (targetPanelId === PANEL_ID) {
+      const next = { ...readSavedSplit(), open: true };
+      writeSavedSplit(next);
+      addons.getChannel().emit(OPEN_SPLIT_EVENT, next);
+      api.setSelectedPanel(PANEL_ID);
+    } else if (targetPanelId) {
+      api.setSelectedPanel(targetPanelId);
+    }
+    setDockedPanelVisible(api, true);
+  };
+
+  useEffect(() => {
+    const channel = addons.getChannel();
+
+    const handleOpenPopout = ({ panelId, label }) => {
+      if (!panelId) return;
+      const width = panelId === PANEL_ID ? POPOUT_SPLIT_WIDTH : POPOUT_SINGLE_WIDTH;
+      const popup = window.open(
+        '',
+        POPOUT_WINDOW_NAME,
+        `popup=yes,width=${width},height=${POPOUT_HEIGHT},resizable=yes,scrollbars=yes`
+      );
+      if (!popup) return;
+
+      const titleText = label || resolveTitleText(null, panelId);
+      const container = preparePopoutDocument(popup, titleText);
+      popupRef.current = popup;
+      activePopoutRef.current = panelId;
+
+      if (panelId === PANEL_ID) {
+        const current = readSavedSplit();
+        const closedDocked = { ...current, open: false };
+        writeSavedSplit(closedDocked);
+        channel.emit(OPEN_SPLIT_EVENT, closedDocked);
+        if (current.leftId) {
+          api.setSelectedPanel(current.leftId);
+        }
+      }
+      setDockedPanelVisible(api, false);
+
+      setPopout({ panelId, label: titleText, container, popup });
+      popup.focus();
+    };
+
+    channel.on(OPEN_POPOUT_EVENT, handleOpenPopout);
+    return () => {
+      channel.off(OPEN_POPOUT_EVENT, handleOpenPopout);
+    };
+  }, [api]);
+
+  useEffect(() => {
+    if (!popout?.popup) return undefined;
+    const { popup, panelId } = popout;
+
+    const cleanupClosed = () => {
+      if (!activePopoutRef.current) return;
+      activePopoutRef.current = null;
+      popupRef.current = null;
+      setPopout(null);
+      restoreDocked(panelId);
+    };
+
+    const timer = window.setInterval(() => {
+      if (popup.closed) {
+        cleanupClosed();
+      }
+    }, POPOUT_POLL_MS);
+
+    const handleMainUnload = () => {
+      if (!popup.closed) {
+        popup.close();
+      }
+    };
+
+    popup.addEventListener('beforeunload', cleanupClosed);
+    window.addEventListener('beforeunload', handleMainUnload);
+    return () => {
+      window.clearInterval(timer);
+      popup.removeEventListener('beforeunload', cleanupClosed);
+      window.removeEventListener('beforeunload', handleMainUnload);
+    };
+  }, [popout]);
+
+  if (!popout?.container) return null;
+
+  const panels = getRegisteredPanels();
+  const singleEntry =
+    popout.panelId === PANEL_ID
+      ? null
+      : panels.find((p) => p.id === popout.panelId)?.entry || null;
+
+  const dockBack = () => {
+    const targetPanelId = popout.panelId;
+    activePopoutRef.current = null;
+    if (popupRef.current && !popupRef.current.closed) {
+      popupRef.current.close();
+    }
+    popupRef.current = null;
+    setPopout(null);
+    restoreDocked(targetPanelId);
+  };
+
+  return createPortal(
+    <div style={panelRootStyle}>
+      <div style={toolbarStyle}>
+        <strong>{popout.label}</strong>
+        <button
+          type="button"
+          onClick={dockBack}
+          style={{ ...toolbarButtonStyle, marginLeft: 'auto' }}
+        >
+          ↙ Dock back
+        </button>
+      </div>
+      <div style={popoutBodyStyle}>
+        {popout.panelId === PANEL_ID ? (
+          <SplitViewPanel active isPopout onRequestClose={dockBack} />
+        ) : singleEntry ? (
+          <PaneHost key={`popout-${popout.panelId}`} entry={singleEntry} active />
+        ) : (
+          <div style={popoutNoticeStyle}>Panel “{popout.panelId}” is not registered.</div>
+        )}
+      </div>
+    </div>,
+    popout.container
+  );
+}
+
+function SplitViewPanel({ active, isPopout = false, onRequestClose }) {
   const api = useStorybookApi();
   const [split, setSplit] = useState(readSavedSplit);
   const panels = useMemo(() => getRegisteredPanels(), []);
@@ -238,6 +444,10 @@ function SplitViewPanel({ active }) {
     null;
 
   const handleClose = () => {
+    if (isPopout && onRequestClose) {
+      onRequestClose();
+      return;
+    }
     const next = { ...split, open: false };
     writeSavedSplit(next);
     setSplit(next);
@@ -252,49 +462,30 @@ function SplitViewPanel({ active }) {
     const container = e.currentTarget.parentElement;
     if (!container) return;
     const rect = container.getBoundingClientRect();
+    const targetWin = container.ownerDocument?.defaultView || window;
 
     const onMove = (moveEvent) => {
       const pct = ((moveEvent.clientX - rect.left) / rect.width) * 100;
-      const clamped = Math.min(80, Math.max(20, Math.round(pct)));
+      const clamped = Math.min(MAX_RATIO, Math.max(MIN_RATIO, Math.round(pct)));
       setSplit((prev) => ({ ...prev, ratio: clamped }));
     };
     const onUp = () => {
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
+      targetWin.removeEventListener('mousemove', onMove);
+      targetWin.removeEventListener('mouseup', onUp);
     };
 
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
+    targetWin.addEventListener('mousemove', onMove);
+    targetWin.addEventListener('mouseup', onUp);
   };
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        width: '100%',
-        minWidth: 0,
-        overflow: 'hidden',
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          padding: '6px 10px',
-          borderBottom: '1px solid #d9dee3',
-          background: '#f6f8fa',
-          fontSize: 12,
-          flexShrink: 0,
-        }}
-      >
+    <div style={panelRootStyle}>
+      <div style={toolbarStyle}>
         <select
           aria-label="Left split panel"
           value={leftPanel?.id || ''}
           onChange={(e) => setSplit((prev) => ({ ...prev, leftId: e.target.value }))}
-          style={{ padding: '2px 6px', fontSize: 12 }}
+          style={toolbarSelectStyle}
         >
           {panels.map((p) => (
             <option key={p.id} value={p.id}>
@@ -312,7 +503,7 @@ function SplitViewPanel({ active }) {
               rightId: prev.leftId,
             }))
           }
-          style={{ padding: '2px 6px', fontSize: 12, cursor: 'pointer' }}
+          style={toolbarButtonStyle}
         >
           ⇄
         </button>
@@ -320,7 +511,7 @@ function SplitViewPanel({ active }) {
           aria-label="Right split panel"
           value={rightPanel?.id || ''}
           onChange={(e) => setSplit((prev) => ({ ...prev, rightId: e.target.value }))}
-          style={{ padding: '2px 6px', fontSize: 12 }}
+          style={toolbarSelectStyle}
         >
           {panels.map((p) => (
             <option key={p.id} value={p.id}>
@@ -328,39 +519,37 @@ function SplitViewPanel({ active }) {
             </option>
           ))}
         </select>
+        {!isPopout && (
+          <button
+            type="button"
+            title="Pop out split view in separate window"
+            onClick={() =>
+              addons.getChannel().emit(OPEN_POPOUT_EVENT, {
+                panelId: PANEL_ID,
+                label: PANEL_TITLE,
+              })
+            }
+            style={{ ...toolbarButtonStyle, marginLeft: 'auto' }}
+          >
+            ↗ Pop out
+          </button>
+        )}
         <button
           type="button"
-          title="Close split view"
-          aria-label="Close split view"
+          title={isPopout ? 'Close popout window' : 'Close split view'}
+          aria-label={isPopout ? 'Close popout window' : 'Close split view'}
           onClick={handleClose}
           style={{
-            marginLeft: 'auto',
-            padding: '2px 7px',
-            fontSize: 12,
-            cursor: 'pointer',
+            ...toolbarButtonStyle,
+            marginLeft: isPopout ? 'auto' : 0,
           }}
         >
           ×
         </button>
       </div>
 
-      <div
-        style={{
-          display: 'flex',
-          flex: '1 1 auto',
-          minHeight: 0,
-          minWidth: 0,
-          overflow: 'hidden',
-        }}
-      >
-        <div
-          style={{
-            width: `${split.ratio}%`,
-            minWidth: 0,
-            height: '100%',
-            overflow: 'auto',
-          }}
-        >
+      <div style={panesRowStyle}>
+        <div style={leftPaneStyle(split.ratio)}>
           {leftPanel && (
             <PaneHost
               key={`left-${leftPanel.id}`}
@@ -375,22 +564,10 @@ function SplitViewPanel({ active }) {
           aria-orientation="vertical"
           title="Drag to resize split panes"
           onMouseDown={startResize}
-          style={{
-            width: 5,
-            flexShrink: 0,
-            cursor: 'col-resize',
-            background: '#e1e6eb',
-          }}
+          style={dividerStyle}
         />
 
-        <div
-          style={{
-            flex: '1 1 0%',
-            minWidth: 0,
-            height: '100%',
-            overflow: 'auto',
-          }}
-        >
+        <div style={rightPaneStyle}>
           {rightPanel && (
             <PaneHost
               key={`right-${rightPanel.id}`}
@@ -407,12 +584,17 @@ function SplitViewPanel({ active }) {
 addons.register(ADDON_ID, () => {
   addons.add(`${ADDON_ID}/context-menu`, {
     type: types.TOOLEXTRA,
-    render: () => <SplitContextMenu />,
+    render: () => (
+      <>
+        <SplitContextMenu />
+        <PopoutManager />
+      </>
+    ),
   });
 
   addons.add(PANEL_ID, {
     type: types.PANEL,
-    title: 'Split View',
+    title: PANEL_TITLE,
     hidden: () => !readSavedSplit().open,
     render: ({ active }) => (active ? <SplitViewPanel active={active} /> : null),
   });

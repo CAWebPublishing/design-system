@@ -1,0 +1,34 @@
+{
+  "panel": {
+    "title": "Split View",
+    "defaultLeftId": "caweb/attribute-builder/panel",
+    "defaultRightId": "caweb/element-builder/panel",
+    "defaultRatio": 50
+  },
+  "resize": {
+    "minRatio": 20,
+    "maxRatio": 80,
+    "dividerWidth": 5
+  },
+  "popout": {
+    "windowName": "caweb-storybook-panel-popout",
+    "singleWidth": 860,
+    "splitWidth": 1280,
+    "height": 820,
+    "pollIntervalMs": 300
+  },
+  "contextMenu": {
+    "width": 225,
+    "edgePadding": 8,
+    "rowHeight": 32,
+    "baseHeight": 56
+  },
+  "knownLabels": {
+    "caweb/attribute-builder/panel": "Attribute Builder",
+    "caweb/element-builder/panel": "Element Builder",
+    "storybook/controls/panel": "Controls",
+    "storybook/actions/panel": "Actions",
+    "storybook/interactions/panel": "Interactions",
+    "caweb/panel-split/panel": "Split View"
+  }
+}

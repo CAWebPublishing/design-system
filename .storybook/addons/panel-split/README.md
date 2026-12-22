@@ -1,6 +1,12 @@
-# Split View Addon (`panel-split`)
+# Split View & Popout Addon (`panel-split`)
 
-`.storybook/addons/panel-split/index.jsx` lets you open any two registered Storybook panel addons side by side inside a resizable **Split View** tab (`caweb/panel-split/panel`)—for example, **Attribute Builder** on the left and **Element Builder** on the right.
+`.storybook/addons/panel-split/` lets you open any two registered Storybook panel addons side by side inside a resizable **Split View** tab (`caweb/panel-split/panel`) or pop any panel (including **Split View** itself) out into a separate browser window while keeping full live Storybook context (`useStorybookApi`, `useArgs`, `addons.getChannel()`, and `/__caweb/*` endpoints).
+
+## Files
+
+- `builder.json` — Panel defaults, resize bounds, popout window dimensions, context menu sizing, and known tab labels.
+- `styles.js` — Inline style objects and dynamic style helpers reading sizing defaults from `builder.json`.
+- `index.jsx` — Registers the context menu, popout portal manager, and hidden-until-open **Split View** tab.
 
 ## Setup
 
@@ -10,27 +16,75 @@ Import the addon in `.storybook/manager.js`:
 import './addons/panel-split/index.jsx';
 ```
 
-Restart Storybook and hard-refresh (`Cmd+Shift+R` / `Ctrl+Shift+R`) after changing files under `.storybook/addons/panel-split/` since it runs in Storybook's manager bundle.
+Restart Storybook and hard-refresh (`Cmd+Shift+R` / `Ctrl+Shift+R`) after changing `.storybook/addons/panel-split/builder.json`, `.storybook/addons/panel-split/styles.js`, or `.storybook/addons/panel-split/index.jsx` since they run inside Storybook's manager bundle.
 
 ## Usage
 
-1. **Open a split view.** Right-click any panel tab button (`button[role="tab"]` or `[id^="tabbutton-"]`) and pick the second panel from the `Split "…" with…` menu. Storybook reveals the **Split View** tab and switches straight to it.
-2. **Switch panels.** Use the left and right `<select>` dropdowns in the top toolbar to change either pane to any other registered `types.PANEL` addon.
-3. **Swap sides.** Click `⇄` between the two dropdowns to swap `leftId` and `rightId`.
-4. **Resize panes.** Drag the vertical divider bar (`role="separator"`) left or right. Width is clamped between `20%` and `80%` (default `50%`).
-5. **Close and hide.** Click `×` on the right side of the toolbar. This sets `open: false`, hides the **Split View** tab again, and selects the left pane's tab. Press `Escape` or click outside to dismiss the right-click menu without opening a split.
+1. **Open a split view.** Right-click any panel tab button (`button[role="tab"]` or `[id^="tabbutton-"]`) and choose a second panel under `Split with…`. Storybook reveals the **Split View** tab and switches straight to it.
+2. **Pop out any panel.** Right-click any panel tab (including **Split View**) and select `↗ Pop out "…"`, or click `↗ Pop out` in the **Split View** toolbar. Allow popups for `localhost:<SB_DEV_PORT>` if the browser blocks the first click.
+3. **Dock back or close.** Click `↙ Dock back` (or close the popup window) to unmount the portal cleanly. Inside the docked **Split View** tab, click `×` to set `open: false`, hide the tab again, and switch back to the left pane's tab.
+4. **Switch, swap, and resize panes.** Use the toolbar `<select>` dropdowns to pick panels, click `⇄` to swap sides, and drag the vertical divider bar (`role="separator"`) to resize. Dragging works in both the docked tab and the popped-out window.
+
+## Configuration (`builder.json`)
+
+```json
+{
+  "panel": {
+    "title": "Split View",
+    "defaultLeftId": "caweb/attribute-builder/panel",
+    "defaultRightId": "caweb/element-builder/panel",
+    "defaultRatio": 50
+  },
+  "resize": {
+    "minRatio": 20,
+    "maxRatio": 80,
+    "dividerWidth": 5
+  },
+  "popout": {
+    "windowName": "caweb-storybook-panel-popout",
+    "singleWidth": 860,
+    "splitWidth": 1280,
+    "height": 820,
+    "pollIntervalMs": 300
+  },
+  "contextMenu": {
+    "width": 225,
+    "edgePadding": 8,
+    "rowHeight": 32,
+    "baseHeight": 56
+  },
+  "knownLabels": {
+    "caweb/attribute-builder/panel": "Attribute Builder",
+    "caweb/element-builder/panel": "Element Builder",
+    "storybook/controls/panel": "Controls",
+    "storybook/actions/panel": "Actions",
+    "storybook/interactions/panel": "Interactions",
+    "caweb/panel-split/panel": "Split View"
+  }
+}
+```
+
+| Section | Keys | Description |
+| --- | --- | --- |
+| `panel` | `title`, `defaultLeftId`, `defaultRightId`, `defaultRatio` | Tab label and initial split state when `sessionStorage` has no saved entry. |
+| `resize` | `minRatio`, `maxRatio`, `dividerWidth` | Percentage clamp bounds (`20`–`80`) and divider bar width in pixels. |
+| `popout` | `windowName`, `singleWidth`, `splitWidth`, `height`, `pollIntervalMs` | Target window name, popup dimensions for single vs. split panels, and close-detection interval. |
+| `contextMenu` | `width`, `edgePadding`, `rowHeight`, `baseHeight` | Viewport clamping measurements and menu width in pixels. |
+| `knownLabels` | `<panelId>: <label>` | Human-readable fallback labels for panels whose `title` is a React function component. |
 
 ## How It Works
 
 | Part | ID / Key | Behavior |
 | --- | --- | --- |
-| Addon ID | `caweb/panel-split` | Registers both the toolbar menu listener and the split panel tab. |
-| Context menu entry | `caweb/panel-split/context-menu` | Registered as `types.TOOLEXTRA`; listens for `contextmenu` events on panel tab buttons and lists all other registered panels via `addons.getElements(types.PANEL)`. |
-| Split panel tab | `caweb/panel-split/panel` | Registered as `types.PANEL` with `hidden: () => !readSavedSplit().open`, so it stays hidden until opened from the context menu. |
-| Channel event | `caweb/panel-split/open` | Emits `{ open, leftId, rightId, ratio }` to sync the open state and selected pane IDs between `SplitContextMenu` and `SplitViewPanel`. |
-| Storage key | `caweb:panel-split:state` | Stored in `window.sessionStorage` with `{ open, leftId, rightId, ratio }` so layout state survives refreshes in the same browser tab. |
+| Addon ID | `caweb/panel-split` | Registers the context menu, popout manager, and split panel tab. |
+| Toolbar extension | `caweb/panel-split/context-menu` | Registered as `types.TOOLEXTRA`; mounts `SplitContextMenu` and `PopoutManager`. |
+| Split panel tab | `caweb/panel-split/panel` | Registered as `types.PANEL` with `hidden: () => !readSavedSplit().open`. |
+| Split event | `caweb/panel-split/open` | Emits `{ open, leftId, rightId, ratio }` to sync split state across components. |
+| Popout event | `caweb/panel-split/popout` | Emits `{ panelId, label }` to open or reuse the named popup window and mount via `createPortal`. |
+| Storage key | `caweb:panel-split:state` | Persists `{ open, leftId, rightId, ratio }` in `window.sessionStorage`. |
 
 ## Implementation Notes
 
-- **Hook-safe labels (`resolveTitleText`).** Reads string `entry.title` values, `KNOWN_LABELS`, or humanized panel ID segments instead of calling function-based `title` components (like `AttributeBuilderTitle`) outside React. Trailing numeric count badges are stripped when matching right-clicked tab buttons by text.
-- **Isolated pane mounting (`PaneHost`).** Each pane renders through `<PaneHost key="left-<id>" entry={...} active={active} />` so switching panels resets React hook state cleanly without forwarding `key` inside props. Both panes receive `active={true}` while **Split View** is active, keeping channel events (`caweb/attributes/updated`) and Element Builder's live preview working side by side.
+- **Live React portal (`PopoutManager`).** Opens a same-origin popup window, copies `<style>` and stylesheet `<link>` tags from the manager document head, and mounts the target panel via `createPortal` so hooks, channel events, and dev endpoints stay live.
+- **Hook-safe labels (`resolveTitleText`).** Reads string `entry.title` values, `knownLabels` entries from `builder.json`, or humanized panel ID segments instead of invoking function-based `title` components outside React.
+- **Isolated pane mounting (`PaneHost`).** Renders each pane through `<PaneHost key="left-<id>" entry={...} active={active} />` without forwarding `key` inside props.

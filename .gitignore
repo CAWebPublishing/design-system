@@ -9,6 +9,8 @@ build/
 
 # we can add this back once we've fully tested
 .github
+NOTES.md
+FILELIST.md
 
 # Storybook static build & logs
 storybook-static/
@@ -22,7 +24,6 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
-notes.txt
 
 # Test coverage & caches
 coverage/

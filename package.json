@@ -31,7 +31,7 @@
     "schema:attributes:check": "node scripts/generate-attributes-schema.js --check",
     "clean:icons": "node scripts/icons/clean-icons.js",
     "optimize:svg": "node scripts/icons/optimize-svg.js src/icon-library/fonts/CaGov.svg",
-    "listFiles": "find src scripts schemas .storybook -maxdepth 4 -not -path '*/.*' | sort | pbcopy"
+    "listFiles": "{ find . -maxdepth 1 -mindepth 1 -not -name '.*' -not -name 'storybook-assets' -not -name 'storybook-pages' -not -name 'storybook-static' -not -name 'node_modules' -not -name 'build' -not -name 'debug-storybook.log' | sed 's|^\\./||'; find src .storybook schemas scripts -maxdepth 4 -not -name '.*' -not -path '.storybook/storybook.lock'; } | sort -u | pbcopy"
   },
   "peerDependencies": {
     "bootstrap": "^5.3.9",
