@@ -33,6 +33,8 @@ src/styles/
 4. **`@forward 'bootstrap-forced-colors-css/css/bootstrap-forced-colors.css';`** — Adds `@media (forced-colors: active)` accessibility fixes for Windows High Contrast mode after base Bootstrap rules.
 5. **`@forward 'animate.css';`** — Appends `animate__*` utility classes, `--animate-*` custom properties, and `@keyframes` animations at the end of the stylesheet.
 
+The `caweb-components` block then imports component styles, including `@import '../components/panel/styles';`, so they are included in each compiled color scheme.
+
 ## Consuming Styles in Components
 
 * **Global Bundle (Storybook, WordPress, Divi 5):** Import `src/styles/index.scss` once at the application or preview entry point.

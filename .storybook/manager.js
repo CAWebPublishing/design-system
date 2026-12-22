@@ -1,4 +1,6 @@
 // .storybook/manager.js
+import './addons/attribute-builder/index.jsx';
+
 const HEADER_RE = /^(?:Hide|Show)\s+(\u200B+)/;
 const ERROR_ATTR = 'data-caweb-control-error';
 
@@ -16,22 +18,11 @@ const getHeaderPriority = (node) => {
   return null;
 };
 
-const findSharedParent = (buttons) => {
-  let nodes = [...buttons];
-
-  while (nodes.every((el) => el?.parentElement)) {
-    const parents = new Set(nodes.map((el) => el.parentElement));
-    if (parents.size === 1) {
-      return nodes[0].parentElement;
-    }
-    nodes = nodes.map((el) => el.parentElement);
-  }
-
-  return null;
-};
-
 const setImportant = (el, prop, value) => {
-  if (el.style.getPropertyValue(prop) !== value || el.style.getPropertyPriority(prop) !== 'important') {
+  if (
+    el.style.getPropertyValue(prop) !== value ||
+    el.style.getPropertyPriority(prop) !== 'important'
+  ) {
     el.style.setProperty(prop, value, 'important');
   }
 };
@@ -104,57 +95,54 @@ const highlightInvalidControls = () => {
 const syncControlsPanel = () => {
   observer.disconnect();
 
-  const buttons = Array.from(document.querySelectorAll('button')).filter((btn) =>
-    HEADER_RE.test(btn.textContent || '')
-  );
+  const tables = Array.from(document.querySelectorAll('table')).filter((table) => {
+    const headerText = normalizeLabel(table.querySelector('thead')?.textContent || '');
+    return headerText.includes('Name') && headerText.includes('Control');
+  });
 
-  if (buttons.length >= 2) {
-    const parent = findSharedParent(buttons);
-    if (parent) {
-      const table = parent.closest('table');
-      if (table) {
-        setImportant(table, 'display', 'block');
-        setImportant(table, 'width', '100%');
-        const thead = table.querySelector('thead');
-        if (thead) {
-          setImportant(thead, 'display', 'table');
-          setImportant(thead, 'width', '100%');
-          setImportant(thead, 'table-layout', 'fixed');
-        }
+  for (const table of tables) {
+    setImportant(table, 'display', 'block');
+    setImportant(table, 'width', '100%');
+
+    const thead = table.querySelector('thead');
+    if (thead) {
+      setImportant(thead, 'display', 'table');
+      setImportant(thead, 'width', '100%');
+      setImportant(thead, 'table-layout', 'fixed');
+    }
+
+    const tbody = table.querySelector('tbody');
+    if (!tbody) {
+      continue;
+    }
+
+    setImportant(tbody, 'display', 'flex');
+    setImportant(tbody, 'flex-direction', 'column');
+    setImportant(tbody, 'align-items', 'stretch');
+    setImportant(tbody, 'width', '100%');
+
+    const children = Array.from(tbody.children);
+    let currentOrder = 0;
+    let rowIndex = 0;
+
+    for (const child of children) {
+      const priority = getHeaderPriority(child);
+      if (priority !== null) {
+        currentOrder = priority * 1000;
+        rowIndex = 0;
+      } else {
+        rowIndex += 1;
       }
 
-      setImportant(parent, 'display', 'flex');
-      setImportant(parent, 'flex-direction', 'column');
-      setImportant(parent, 'align-items', 'stretch');
-      setImportant(parent, 'width', '100%');
-
-      const isTableBody = parent.tagName === 'TBODY';
-      const children = Array.from(parent.children);
-      let currentOrder = 0;
-      let rowIndex = 0;
-
-      for (const child of children) {
-        const priority = getHeaderPriority(child);
-        if (priority !== null) {
-          currentOrder = priority * 1000;
-          rowIndex = 0;
-        } else {
-          rowIndex += 1;
-        }
-
-        const nextOrder = String(currentOrder + rowIndex);
-        if (child.style.order !== nextOrder) {
-          child.style.order = nextOrder;
-        }
-
-        setImportant(child, 'width', '100%');
-        setImportant(child, 'box-sizing', 'border-box');
-
-        if (isTableBody) {
-          setImportant(child, 'display', 'table');
-          setImportant(child, 'table-layout', 'fixed');
-        }
+      const nextOrder = String(currentOrder + rowIndex);
+      if (child.style.order !== nextOrder) {
+        child.style.order = nextOrder;
       }
+
+      setImportant(child, 'display', 'table');
+      setImportant(child, 'table-layout', 'fixed');
+      setImportant(child, 'width', '100%');
+      setImportant(child, 'box-sizing', 'border-box');
     }
   }
 

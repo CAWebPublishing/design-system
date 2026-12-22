@@ -1,154 +1,143 @@
-#!/usr/bin/env node
 // scripts/create-component.js
-// Scaffolds a new CAWebPublishing Design System component or semantic section
-
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const args = process.argv.slice(2);
+const flags = new Set(args.filter((arg) => arg.startsWith('--')));
+const positional = args.filter((arg) => !arg.startsWith('--'));
 
-const rawArgs = process.argv.slice(2);
-const noStory = rawArgs.includes('--no-story');
-const positionalArgs = rawArgs.filter((arg) => !arg.startsWith('--'));
-
-const rawName = positionalArgs[0];
-const targetDirArg = positionalArgs[1] || 'components'; // e.g., "components", "semantics", or "semantics/header"
+const rawName = positional[0];
+const rawFolder = positional[1] || 'components';
+const includeStory = !flags.has('--no-story');
 
 if (!rawName) {
-  console.error('Usage: npm run create:component -- <component-name> [relative-src-folder] [--no-story]');
-  console.error('Example: npm run create:component -- navigation semantics/header --no-story');
+  console.error(
+    'Usage: npm run create:component -- <component-name> [relative-src-folder] [--no-story]'
+  );
   process.exit(1);
 }
 
 const slug = rawName
   .trim()
   .toLowerCase()
-  .replace(/[^a-z0-9-]+/g, '-')
-  .replace(/^-+|-+$/g, '');
+  .replace(/[^a-z0-9]+/g, '-')
+  .replace(/^-|-$/g, '');
+
+if (!slug) {
+  console.error(`Invalid component name: "${rawName}"`);
+  process.exit(1);
+}
 
 const pascalName = slug
   .split('-')
   .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
   .join('');
 
-const componentDir = path.resolve(__dirname, '..', 'src', targetDirArg, slug);
+const normalizedFolder = rawFolder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
+const targetDir = path.resolve(process.cwd(), 'src', normalizedFolder, slug);
 
-if (fs.existsSync(componentDir)) {
-  console.error(`Error: Directory already exists at ${componentDir}`);
+if (fs.existsSync(targetDir)) {
+  console.error(`Directory already exists: ${path.relative(process.cwd(), targetDir)}`);
   process.exit(1);
 }
 
-fs.mkdirSync(componentDir, { recursive: true });
+fs.mkdirSync(targetDir, { recursive: true });
 
-// Compute relative path from src/<targetDirArg>/<slug> back to .storybook/utils/buildArgTypes
-const depth = targetDirArg.split('/').filter(Boolean).length + 2;
-const buildArgTypesImport = `${'../'.repeat(depth)}.storybook/utils/buildArgTypes`;
-
-// 1. default-attributes.json
 const defaultAttributes = {
   className: '',
 };
 
-// 2. attributes.json
 const attributes = {
   className: {
     label: 'Custom CSS Class',
     type: 'string',
+    priority: 1,
     category: pascalName,
-    description: `Additional CSS classes applied to the ${pascalName} wrapper`,
+    description: `Additional CSS classes applied to the ${slug} root element.`,
   },
 };
 
-// 3. <slug>.jsx
-const jsxContent = `import React from 'react';
-import defaultAttributes from './default-attributes.json';
+const jsxContent = `import defaultAttributes from './default-attributes.json';
 import './styles.scss';
 
-export const ${pascalName} = ({
-  className = defaultAttributes.className,
-  children,
-}) => {
+export default function ${pascalName}(props) {
+  const { className } = { ...defaultAttributes, ...props };
   const classes = ['${slug}', className].filter(Boolean).join(' ');
 
-  return (
-    <div className={classes}>
-      {children}
-    </div>
-  );
-};
-
-export default ${pascalName};
+  return <div className={classes} />;
+}
 `;
 
-// 4. <slug>.html
-const htmlContent = `<div class="${slug}">
-  <!-- ${pascalName} markup -->
-</div>
+const htmlContent = `<div class="${slug}"></div>\n`;
+
+const scssContent = `@import 'bootstrap/core';
+
+// scss-docs-start caweb-${slug}
+// scss-docs-end caweb-${slug}
 `;
 
-// 5. <slug>.stories.jsx (skipped when --no-story is passed)
-const storyCategory = targetDirArg.startsWith('semantics') ? 'Semantics' : 'Components';
-const storiesContent = `import ${pascalName}Component from './${slug}';
+const filesToWrite = [
+  ['default-attributes.json', `${JSON.stringify(defaultAttributes, null, 2)}\n`],
+  ['attributes.json', `${JSON.stringify(attributes, null, 2)}\n`],
+  [`${slug}.jsx`, jsxContent],
+  [`${slug}.html`, htmlContent],
+  ['styles.scss', scssContent],
+];
+
+if (includeStory) {
+  const storySection = normalizedFolder.startsWith('semantics')
+    ? `Semantics/${pascalName}`
+    : `Components/${pascalName}`;
+  const buildArgTypesPath = path
+    .relative(
+      targetDir,
+      path.resolve(process.cwd(), '.storybook/utils/buildArgTypes')
+    )
+    .replace(/\\/g, '/');
+  const importPath = buildArgTypesPath.startsWith('.')
+    ? buildArgTypesPath
+    : `./${buildArgTypesPath}`;
+
+  const storyContent = `import ${pascalName} from './${slug}';
 import attributes from './attributes.json';
 import defaultAttributes from './default-attributes.json';
-import buildArgTypes from '${buildArgTypesImport}';
+import {
+  applyPriorityOrder,
+  buildArgTypes,
+  buildArgs,
+} from '${importPath}';
+
+const { argTypes, args } = applyPriorityOrder(
+  buildArgTypes(attributes, defaultAttributes),
+  buildArgs(attributes, defaultAttributes)
+);
 
 export default {
-  title: '${storyCategory}/${pascalName}',
-  component: ${pascalName}Component,
-  argTypes: buildArgTypes(attributes, defaultAttributes),
-  args: defaultAttributes,
+  title: '${storySection}',
+  component: ${pascalName},
+  argTypes,
+  args,
 };
 
-export const ${pascalName} = (args) => <${pascalName}Component {...args} />;
+export const Default = {};
 `;
 
-// 6. styles.scss
-const scssContent = `// src/${targetDirArg}/${slug}/styles.scss
-@import 'bootstrap/core';
-
-// scss-docs-start ${slug}
-.${slug} {
-  // Add ${pascalName} component styles here
+  filesToWrite.push([`${slug}.stories.jsx`, storyContent]);
 }
-// scss-docs-end ${slug}
-`;
 
-// 7. README.md
-const readmeFilesList = [
-  `- \`${slug}.jsx\` — React component implementation`,
-  `- \`${slug}.html\` — Static HTML partial`,
-  ...(!noStory ? [`- \`${slug}.stories.jsx\` — Storybook stories and Controls configuration`] : []),
-  `- \`styles.scss\` — Component stylesheet (\`@import 'bootstrap/core';\`)`,
-  `- \`attributes.json\` — Attribute metadata, labels, types, and categories`,
-  `- \`default-attributes.json\` — Default prop values`,
-].join('\n');
-
+const listedFiles = [...filesToWrite.map(([name]) => name), 'README.md'].sort();
 const readmeContent = `# ${pascalName}
 
-CAWebPublishing Design System \`${pascalName}\` component (\`src/${targetDirArg}/${slug}\`).
-
-## Files
-
-${readmeFilesList}
+${listedFiles.map((name) => `- \`${name}\``).join('\n')}
 `;
 
-fs.writeFileSync(
-  path.join(componentDir, 'default-attributes.json'),
-  JSON.stringify(defaultAttributes, null, 2) + '\n'
-);
-fs.writeFileSync(
-  path.join(componentDir, 'attributes.json'),
-  JSON.stringify(attributes, null, 2) + '\n'
-);
-fs.writeFileSync(path.join(componentDir, `${slug}.jsx`), jsxContent);
-fs.writeFileSync(path.join(componentDir, `${slug}.html`), htmlContent);
-if (!noStory) {
-  fs.writeFileSync(path.join(componentDir, `${slug}.stories.jsx`), storiesContent);
-}
-fs.writeFileSync(path.join(componentDir, 'styles.scss'), scssContent);
-fs.writeFileSync(path.join(componentDir, 'README.md'), readmeContent);
+filesToWrite.push(['README.md', readmeContent]);
 
-console.log(`Created ${pascalName} at src/${targetDirArg}/${slug}/`);
+for (const [filename, content] of filesToWrite) {
+  fs.writeFileSync(path.join(targetDir, filename), content, 'utf8');
+}
+
+console.log(`Created ${path.relative(process.cwd(), targetDir)}/`);
+for (const [filename] of filesToWrite) {
+  console.log(`  - ${filename}`);
+}

@@ -1,0 +1,15 @@
+{
+  "json.schemas": [
+    {
+      "fileMatch": [
+        "/src/components/**/attributes.json",
+        "/src/semantics/**/attributes.json"
+      ],
+      "url": "./schemas/attributes.schema.json"
+    }
+  ],
+  "somesass.suggest.loadPaths": [
+    "src/styles",
+    "node_modules"
+  ]
+}

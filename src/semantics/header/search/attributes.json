@@ -1,0 +1,8 @@
+{
+  "className": {
+    "label": "Custom CSS Class",
+    "type": "string",
+    "category": "Search",
+    "description": "Additional CSS classes applied to the Search wrapper"
+  }
+}

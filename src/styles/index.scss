@@ -25,11 +25,25 @@
 @use 'type';
 // scss-docs-end caweb-typography-overrides
 
+// scss-docs-start caweb-layout
+@use 'layout';
+// scss-docs-end caweb-layout
+
+// scss-docs-start caweb-overrides
+@use 'overrides';
+// scss-docs-end caweb-overrides
+
 // scss-docs-start caweb-theme-dark
 @use 'theme/dark';
 // scss-docs-end caweb-theme-dark
 
+// scss-docs-start caweb-semantics
 @import '../semantics/header/styles';
 @import '../semantics/footer/styles';
+// scss-docs-end caweb-semantics
 
+// scss-docs-start caweb-components
 @import '../components/card/styles';
+@import '../components/breadcrumbs/styles';
+@import '../components/panel/styles';
+// scss-docs-end caweb-components

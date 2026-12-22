@@ -10,6 +10,8 @@ const CHECK_ONLY = process.argv.includes('--check');
 const VALID_TYPES = ['string', 'number', 'boolean', 'array', 'object'];
 const VALID_VALIDATION_TYPES = ['url', 'email', 'any'];
 const VALID_IF_OPS = ['eq', 'neq', 'truthy', 'exists', 'includes'];
+const ALLOWED_ATTRS_KEYS = new Set(['classnames', 'id', 'style']);
+const ALLOWED_CLASSNAME_RULE_KEYS = new Set(['when', 'notWhen', 'template', 'class']);
 const ALLOWED_VALIDATION_KEYS = new Set([
   'type',
   'domain',
@@ -17,6 +19,7 @@ const ALLOWED_VALIDATION_KEYS = new Set([
   'required',
   'itemField',
 ]);
+const ALLOWED_D4_OBJECT_KEYS = new Set(['name', 'aliases', 'expand']);
 
 const findAttributeFiles = (dir) => {
   if (!fs.existsSync(dir)) {
@@ -35,6 +38,69 @@ const findAttributeFiles = (dir) => {
   return results.sort();
 };
 
+const validateAttrsObject = (attrs, contextLabel, errors) => {
+  if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs)) {
+    errors.push(`${contextLabel}: "attrs" must be an object`);
+    return;
+  }
+
+  for (const prop of Object.keys(attrs)) {
+    if (!ALLOWED_ATTRS_KEYS.has(prop)) {
+      errors.push(`${contextLabel}: Unknown "attrs.${prop}" property (allowed: classnames, id, style)`);
+    }
+  }
+
+  if (attrs.classnames !== undefined) {
+    if (typeof attrs.classnames === 'string') {
+      if (!attrs.classnames.trim()) {
+        errors.push(`${contextLabel}: "attrs.classnames" string must be non-empty`);
+      }
+    } else if (Array.isArray(attrs.classnames)) {
+      attrs.classnames.forEach((item, idx) => {
+        if (typeof item === 'string') {
+          if (!item.trim()) {
+            errors.push(`${contextLabel}: "attrs.classnames[${idx}]" must be non-empty`);
+          }
+        } else if (item && typeof item === 'object' && !Array.isArray(item)) {
+          for (const ruleKey of Object.keys(item)) {
+            if (!ALLOWED_CLASSNAME_RULE_KEYS.has(ruleKey)) {
+              errors.push(
+                `${contextLabel}: Unknown "attrs.classnames[${idx}].${ruleKey}" property`
+              );
+            }
+          }
+          const hasCondition = item.when !== undefined || item.notWhen !== undefined;
+          const hasOutput =
+            (typeof item.template === 'string' && item.template.trim().length > 0) ||
+            (typeof item.class === 'string' && item.class.trim().length > 0);
+          if (!hasCondition || !hasOutput) {
+            errors.push(
+              `${contextLabel}: "attrs.classnames[${idx}]" rule requires when/notWhen and template/class`
+            );
+          }
+        } else {
+          errors.push(
+            `${contextLabel}: "attrs.classnames[${idx}]" must be a string or rule object`
+          );
+        }
+      });
+    } else {
+      errors.push(`${contextLabel}: "attrs.classnames" must be a string or array`);
+    }
+  }
+
+  if (attrs.id !== undefined && typeof attrs.id !== 'string') {
+    errors.push(`${contextLabel}: "attrs.id" must be a string`);
+  }
+
+  if (
+    attrs.style !== undefined &&
+    (!attrs.style || typeof attrs.style !== 'object' || Array.isArray(attrs.style))
+  ) {
+    errors.push(`${contextLabel}: "attrs.style" must be an object`);
+  }
+};
+
 const validateAttributesFile = (filePath) => {
   const rel = path.relative(ROOT, filePath);
   const errors = [];
@@ -50,24 +116,37 @@ const validateAttributesFile = (filePath) => {
     return [`${rel}: Root value must be an object`];
   }
 
+  if (data.attrs !== undefined) {
+    validateAttrsObject(data.attrs, `${rel} -> root`, errors);
+  }
+
   for (const [key, config] of Object.entries(data)) {
+    if (key === 'attrs') {
+      continue;
+    }
+
     if (!config || typeof config !== 'object' || Array.isArray(config)) {
       errors.push(`${rel} -> "${key}": Attribute entry must be an object`);
       continue;
     }
 
-    if (typeof config.label !== 'string' || !config.label.trim()) {
-      errors.push(`${rel} -> "${key}": Missing or empty required "label"`);
+    const displayLabel = config.label ?? config.name;
+    if (typeof displayLabel !== 'string' || !displayLabel.trim()) {
+      errors.push(`${rel} -> "${key}": Missing or empty required "label" (or "name")`);
     }
 
-    if (!VALID_TYPES.includes(config.type)) {
+    if (config.type !== undefined && !VALID_TYPES.includes(config.type)) {
       errors.push(
-        `${rel} -> "${key}": Invalid or missing "type" (expected one of ${VALID_TYPES.join(', ')})`
+        `${rel} -> "${key}": Invalid "type" (expected one of ${VALID_TYPES.join(', ')})`
       );
     }
 
     if (config.labels !== undefined && !Array.isArray(config.options)) {
       errors.push(`${rel} -> "${key}": "labels" requires "options" array`);
+    }
+
+    if (config.attrs !== undefined) {
+      validateAttrsObject(config.attrs, `${rel} -> "${key}"`, errors);
     }
 
     if (config.if !== undefined) {
@@ -82,6 +161,65 @@ const validateAttributesFile = (filePath) => {
           errors.push(
             `${rel} -> "${key}": "if" must specify exactly one operator from ${VALID_IF_OPS.join(', ')}`
           );
+        }
+      }
+    }
+
+    if (config.divi !== undefined) {
+      const divi = config.divi;
+      if (!divi || typeof divi !== 'object' || Array.isArray(divi)) {
+        errors.push(`${rel} -> "${key}": "divi" must be an object`);
+      } else {
+        if (divi.type !== undefined && (typeof divi.type !== 'string' || !divi.type.trim())) {
+          errors.push(`${rel} -> "${key}": "divi.type" must be a non-empty string`);
+        }
+        if (divi.group !== undefined && (typeof divi.group !== 'string' || !divi.group.trim())) {
+          errors.push(`${rel} -> "${key}": "divi.group" must be a non-empty string`);
+        }
+        if (divi.d4 !== undefined) {
+          if (typeof divi.d4 === 'string') {
+            if (!divi.d4.trim()) {
+              errors.push(`${rel} -> "${key}": "divi.d4" must be a non-empty string`);
+            }
+          } else if (Array.isArray(divi.d4)) {
+            if (
+              divi.d4.length === 0 ||
+              divi.d4.some((item) => typeof item !== 'string' || !item.trim())
+            ) {
+              errors.push(`${rel} -> "${key}": "divi.d4" array must contain non-empty strings`);
+            }
+          } else if (divi.d4 && typeof divi.d4 === 'object') {
+            for (const prop of Object.keys(divi.d4)) {
+              if (!ALLOWED_D4_OBJECT_KEYS.has(prop)) {
+                errors.push(`${rel} -> "${key}": Unknown "divi.d4.${prop}" property`);
+              }
+            }
+            if (
+              divi.d4.name !== undefined &&
+              (typeof divi.d4.name !== 'string' || !divi.d4.name.trim())
+            ) {
+              errors.push(`${rel} -> "${key}": "divi.d4.name" must be a non-empty string`);
+            }
+            if (
+              divi.d4.aliases !== undefined &&
+              (!Array.isArray(divi.d4.aliases) ||
+                divi.d4.aliases.some((item) => typeof item !== 'string' || !item.trim()))
+            ) {
+              errors.push(
+                `${rel} -> "${key}": "divi.d4.aliases" must be an array of non-empty strings`
+              );
+            }
+            if (
+              divi.d4.expand !== undefined &&
+              (typeof divi.d4.expand !== 'string' || !divi.d4.expand.trim())
+            ) {
+              errors.push(`${rel} -> "${key}": "divi.d4.expand" must be a non-empty string`);
+            }
+          } else {
+            errors.push(
+              `${rel} -> "${key}": "divi.d4" must be a string, string array, or object`
+            );
+          }
         }
       }
     }
@@ -134,26 +272,92 @@ const validateAttributesFile = (filePath) => {
   return errors;
 };
 
+const buildAttrsSchema = () => ({
+  type: 'object',
+  properties: {
+    classnames: {
+      oneOf: [
+        { type: 'string', minLength: 1 },
+        {
+          type: 'array',
+          items: {
+            oneOf: [
+              { type: 'string', minLength: 1 },
+              {
+                type: 'object',
+                properties: {
+                  when: {},
+                  notWhen: {},
+                  template: { type: 'string', minLength: 1 },
+                  class: { type: 'string', minLength: 1 },
+                },
+                anyOf: [{ required: ['when'] }, { required: ['notWhen'] }],
+                oneOf: [{ required: ['template'] }, { required: ['class'] }],
+                additionalProperties: false,
+              },
+            ],
+          },
+        },
+      ],
+    },
+    id: { type: 'string' },
+    style: {
+      type: 'object',
+      additionalProperties: true,
+    },
+  },
+  additionalProperties: false,
+});
+
 const buildSchema = () => ({
   $schema: 'https://json-schema.org',
   title: 'CAWebPublishing Component Attributes',
   type: 'object',
+  properties: {
+    attrs: buildAttrsSchema(),
+  },
   additionalProperties: {
     type: 'object',
-    required: ['label', 'type'],
+    anyOf: [{ required: ['label'] }, { required: ['name'] }],
     properties: {
       label: { type: 'string', minLength: 1 },
+      name: { type: 'string', minLength: 1 },
       type: { type: 'string', enum: VALID_TYPES },
       priority: { type: 'number', minimum: 1 },
       category: { type: 'string' },
       description: { type: 'string' },
       required: { type: 'boolean' },
-      control: { type: 'string' },
+      control: {
+        oneOf: [
+          { type: 'string', minLength: 1 },
+          { const: false },
+          {
+            type: 'object',
+            properties: {
+              type: { type: 'string', minLength: 1 },
+              accept: { type: 'string' },
+              labels: {
+                type: 'object',
+                additionalProperties: { type: 'string' },
+              },
+              max: { type: 'number' },
+              min: { type: 'number' },
+              presetColors: {
+                type: 'array',
+                items: { type: 'string' },
+              },
+              step: { type: 'number' },
+            },
+            additionalProperties: false,
+          },
+        ],
+      },
       options: { type: 'array' },
       labels: {
         type: 'object',
         additionalProperties: { type: 'string' },
       },
+      attrs: buildAttrsSchema(),
       if: {
         type: 'object',
         required: ['arg'],
@@ -179,6 +383,36 @@ const buildSchema = () => ({
           itemField: { type: 'string', minLength: 1 },
         },
         additionalProperties: false,
+      },
+      divi: {
+        type: 'object',
+        properties: {
+          type: { type: 'string', minLength: 1 },
+          group: { type: 'string', minLength: 1 },
+          d4: {
+            oneOf: [
+              { type: 'string', minLength: 1 },
+              {
+                type: 'array',
+                minItems: 1,
+                items: { type: 'string', minLength: 1 },
+              },
+              {
+                type: 'object',
+                properties: {
+                  name: { type: 'string', minLength: 1 },
+                  aliases: {
+                    type: 'array',
+                    items: { type: 'string', minLength: 1 },
+                  },
+                  expand: { type: 'string', minLength: 1 },
+                },
+                additionalProperties: false,
+              },
+            ],
+          },
+        },
+        additionalProperties: true,
       },
     },
     dependentRequired: {

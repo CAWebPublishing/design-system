@@ -2,7 +2,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineMain } from '@storybook/react-webpack5/node';
-import { createStorybookWebpackFinal } from '../webpack.config.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const srcDir = path.resolve(__dirname, '../src');
@@ -18,7 +17,11 @@ export default defineMain({
     '@storybook/addon-docs',
   ],
   staticDirs: ['../storybook-assets'],
-  webpackFinal: createStorybookWebpackFinal({
-    html: { rootDir: srcDir },
-  }),
+  async webpackFinal(config, options) {
+    const { createStorybookWebpackFinal } = await import('../webpack.config.js');
+    const applySharedWebpack = createStorybookWebpackFinal({
+      html: { rootDir: srcDir },
+    });
+    return applySharedWebpack(config, options);
+  },
 });

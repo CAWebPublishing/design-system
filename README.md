@@ -27,7 +27,7 @@ design-system/
 │   └── icons/                  # Icon font cleanup & SVGO optimization scripts
 ├── src/
 │   ├── assets/                 # Shared static assets
-│   ├── components/             # Reusable UI components (card)
+│   ├── components/             # Reusable UI components (card, breadcrumbs, panel)
 │   ├── icon-library/           # CaGov icon font files, selection.json & Storybook browser
 │   ├── scripts/                # Runtime entry scripts (index.js)
 │   ├── semantics/              # Global page chrome (header & footer)
@@ -46,6 +46,7 @@ Each component and semantic region pairs React/JSX markup, a static `.html` incl
 
 - **Components (`src/components/`)**
   - [`card`](src/components/card/README.md) — `card.jsx`, `card.html`, `card.stories.jsx`, `styles.scss`, `attributes.json`, and `default-attributes.json`.
+  - [`panel`](src/components/panel/README.md) — `panel.jsx`, `panel.html`, `panel.stories.jsx`, `styles.scss`, `attributes.json`, and `default-attributes.json`.
 - **Semantics (`src/semantics/`)**
   - [`header`](src/semantics/header/README.md) — `header.jsx`, `header.html`, `header.stories.jsx`, `styles.scss`, and nested partials under `branding/`, `mobile-controls/`, `navigation/`, and `utility-header/` (`branding`, `navigation`, and `utility-header` each ship their own `attributes.json` and `default-attributes.json`).
   - [`footer`](src/semantics/footer/README.md) — `footer.jsx`, `footer.html`, `footer.stories.jsx`, `styles.scss`, `social-platforms.json`, `attributes.json`, `default-attributes.json`, and `controls/` (`_mobile-controls.scss`, `_return-top.scss`, `return-top.js`).
@@ -65,7 +66,7 @@ Style architecture lives under [`src/styles/`](src/styles/README.md):
 
 ## Icon Library
 
-`src/icon-library/` ships the `CaGov` font family (`CaGov.eot`, `CaGov.svg`, `CaGov.ttf`, `CaGov.woff`), `selection.json`, `style.css` (using relative `url('fonts/CaGov...')` paths so Webpack and `dist/index.css` resolve cleanly), and `IconLibrary.stories.jsx` (`Typography/Icon Library`) with live search, size/color controls, and one-click copy.
+`src/icon-library/` ships the `CaGov` font family (`CaGov.eot`, `CaGov.svg`, `CaGov.ttf`, `CaGov.woff`), `selection.json`, `style.css` (using relative `url('fonts/CaGov...')` paths so Webpack and `build/index.css` resolve cleanly), and `IconLibrary.stories.jsx` (`Typography/Icon Library`) with live search, size/color controls, and one-click copy.
 
 ```bash
 npm run clean:icons

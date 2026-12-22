@@ -7,6 +7,9 @@ build/
 *.tgz
 *.tsbuildinfo
 
+# we can add this back once we've fully tested
+.github
+
 # Storybook static build & logs
 storybook-static/
 .storybook/storybook.lock

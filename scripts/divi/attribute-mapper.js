@@ -90,6 +90,16 @@ const FONT_SUFFIX_REGEX = new RegExp(
 
 const BG_COLOR_SUFFIX_REGEX = /^(.*?)_?(?:BackgroundColor|BgColor)$/i;
 
+export function normalizeToggleValue(value) {
+  if (value === true || value === 'on' || value === 'true') {
+    return 'on';
+  }
+  if (value === false || value === 'off' || value === 'false' || value === '' || value === undefined || value === null) {
+    return 'off';
+  }
+  return value;
+}
+
 // Extract base attribute name from "show" prefixed keys (e.g., "showImage" -> "image")
 export function getShowBaseKey(key) {
   const match = key.match(/^show_?([A-Za-z0-9].*)$/i);
@@ -365,7 +375,10 @@ export function mapAttribute(key, meta, defaultAttributes, allKeys = [], attribu
   const type = resolveDiviType(meta);
   const label = meta.name || key;
   const description = meta.description || '';
-  const defaultValue = defaultAttributes[key] ?? '';
+  const rawDefaultValue = defaultAttributes[key] ?? '';
+  const defaultValue = type === 'toggle'
+    ? normalizeToggleValue(rawDefaultValue)
+    : rawDefaultValue;
   const groupName = getGroupName(key, type, meta, groupContext);
   const showBaseKey = getShowBaseKey(key);
   const bgColorTarget = getBackgroundColorTarget(key);
@@ -670,8 +683,10 @@ export function mapAttribute(key, meta, defaultAttributes, allKeys = [], attribu
 
   // Controls prefixed with "show" map to <baseWord>.advanced.show and inherit the base key's groupName
   if (showBaseKey) {
-    const fallback = defaultValue || 'off';
     const isToggle = type === 'toggle' || type === 'inline-radio' || type === 'radio';
+    const fallback = isToggle
+      ? normalizeToggleValue(rawDefaultValue)
+      : defaultValue || 'off';
     const explicit = normalizeExplicitGroup(meta.divi?.group);
     const baseGroupName = explicit || resolveBaseGroupName(showBaseKey, attributes, 'text', groupContext);
     const panel = getGroupPanel(baseGroupName);
@@ -718,7 +733,7 @@ export function mapAttribute(key, meta, defaultAttributes, allKeys = [], attribu
   }
 
   if (type === 'toggle') {
-    const fallback = defaultValue || 'off';
+    const fallback = normalizeToggleValue(rawDefaultValue);
     const panel = getGroupPanel(groupName);
     return {
       key,

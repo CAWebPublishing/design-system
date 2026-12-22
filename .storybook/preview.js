@@ -152,9 +152,9 @@ export default {
 
       return (
         <>
-          <div className="page-container">
-            <HtmlInclude as="header" html={header} className="global-header" />
-            <div className="et-main-area">
+        <HtmlInclude as="header" html={header} className="global-header" />
+          <div id="page-container" className="page-container">
+            <div id="et-main-area">
               <div id="main-content" className="main-content">
                 <main className="main-primary">
                   <article>

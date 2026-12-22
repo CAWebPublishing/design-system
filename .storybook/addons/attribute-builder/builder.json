@@ -1,0 +1,190 @@
+{
+  "panel": {
+    "title": "Attribute Builder",
+    "defaultDir": "src/components/example",
+    "defaultCategory": "General"
+  },
+  "sections": {
+    "core": {
+      "enabled": true,
+      "legend": "Core & Storybook Control"
+    },
+    "options": {
+      "enabled": true,
+      "legend": "Options & Labels"
+    },
+    "validation": {
+      "enabled": true,
+      "legend": "Validation"
+    },
+    "condition": {
+      "enabled": true,
+      "legend": "Conditional (`if`)"
+    },
+    "attrs": {
+        "enabled": true,
+        "legend": "HTML Attributes"
+    },
+    "divi": {
+      "enabled": true,
+      "legend": "Divi Mapping"
+    }
+  },
+  "fields": {
+    "key": {
+      "label": "Attribute key",
+      "placeholder": "exampleKey"
+    },
+    "label": {
+      "label": "Label",
+      "placeholder": "Display Label"
+    },
+    "description": {
+      "label": "Description",
+      "placeholder": "Shown in Storybook Controls"
+    },
+    "type": {
+      "label": "Value Type",
+      "default": "string",
+      "options": [
+        { "value": "string", "label": "String" },
+        { "value": "number", "label": "Number" },
+        { "value": "boolean", "label": "Boolean" },
+        { "value": "array", "label": "Array" },
+        { "value": "object", "label": "Object" },
+        { "value": "enum", "label": "Enum" }
+      ]
+    },
+    "control": {
+      "label": "Control",
+      "default": "text",
+      "options": [
+        { "value": "text", "label": "Text" },
+        { "value": "number", "label": "Number" },
+        { "value": "range", "label": "Range" },
+        { "value": "boolean", "label": "Boolean" },
+        { "value": "select", "label": "Select" },
+        { "value": "multi-select", "label": "Multi Select" },
+        { "value": "radio", "label": "Stacked Radio Buttons" },
+        { "value": "inline-radio", "label": "Inline Radio Buttons" },
+        { "value": "check", "label": "Stacked Checkboxes" },
+        { "value": "inline-check", "label": "Inline Checkboxes" },
+        { "value": "color", "label": "Color" },
+        { "value": "date", "label": "Date" },
+        { "value": "file", "label": "File" },
+        { "value": "array", "label": "Array" },
+        { "value": "object", "label": "Object" }
+      ]
+    },
+    "attrRequired": {
+      "label": "required"
+    },
+    "defaultValueText": {
+      "label": "Default value",
+      "placeholder": ""
+    },
+    "category": {
+      "label": "Category",
+      "placeholder": "General"
+    },
+    "priority": {
+      "label": "Priority",
+      "placeholder": "1"
+    },
+    
+    "optionsText": {
+      "label": "options (one value per line)",
+      "placeholder": "default\nprimary\nsecondary\ncustom"
+    },
+    "labelsText": {
+      "label": "labels (one \"value: Display Label\" per line)",
+      "placeholder": "default: Default\ncustom: Custom"
+    },
+    "ifArg": {
+      "label": "Target arg",
+      "placeholder": "variant"
+    },
+    "ifOperator": {
+      "label": "Operator",
+      "default": "eq",
+      "options": [
+        { "value": "eq", "label": "eq" },
+        { "value": "neq", "label": "neq" },
+        { "value": "truthy", "label": "truthy" },
+        { "value": "exists", "label": "exists" },
+        { "value": "includes", "label": "includes" }
+      ]
+    },
+    "ifValueText": {
+      "label": "Condition value",
+      "placeholder": "custom"
+    },
+    "validationType": {
+      "label": "validation.type",
+      "default": "",
+      "options": [
+        { "value": "", "label": "None" },
+        { "value": "url", "label": "url" },
+        { "value": "email", "label": "email" },
+        { "value": "any", "label": "any" }
+      ]
+    },
+    "validationDomain": {
+      "label": "validation.domain",
+      "placeholder": "example.gov"
+    },
+    "allowRelative": {
+      "label": "allowRelative"
+    },
+    "required": {
+      "label": "required"
+    },
+    "itemField": {
+      "label": "validation.itemField (array value type only)",
+      "placeholder": "href"
+    },
+    "diviType": {
+      "label": "divi.type (control type override)",
+      "default": "",
+      "options": [
+        { "value": "", "label": "Auto-infer" },
+        { "value": "text", "label": "text" },
+        { "value": "richtext", "label": "richtext" },
+        { "value": "toggle", "label": "toggle" },
+        { "value": "select", "label": "select" },
+        { "value": "radio", "label": "radio" },
+        { "value": "inline-radio", "label": "inline-radio" },
+        { "value": "color", "label": "color" },
+        { "value": "upload", "label": "upload" }
+      ]
+    },
+    "diviGroup": {
+      "label": "divi.group (optional override)",
+      "placeholder": "mainStyle"
+    },
+    "diviD4Name": {
+      "label": "divi.d4 attribute key (snake_case shortcode attr)",
+      "placeholder": "example_variant"
+    },
+    "diviD4Aliases": {
+      "label": "divi.d4.aliases (snake_case,comma-separated)",
+      "placeholder": "alias_one, alias_two"
+    },
+    "diviD4Expand": {
+      "label": "divi.d4.expand (valueExpansionFunctionMap)",
+      "placeholder": "convertFontIcon"
+    },
+    "attrsClassnamesText": {
+      "label": "attrs.classnames (one class or JSON rule per line)",
+      "placeholder": "{\"notWhen\":\"custom\",\"template\":\"example-{{value}}\"}\n{\"when\":\"custom\",\"class\":\"example-default\"}"
+    },
+    "attrsId": {
+      "label": "attrs.id",
+      "placeholder": "example-id"
+    },
+    "attrsStyleText": {
+      "label": "attrs.style (JSON object)",
+      "placeholder": "{\"display\": \"block\"}"
+    }
+  }
+}

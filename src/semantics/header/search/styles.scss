@@ -1,0 +1,66 @@
+// src/semantics/header/search/styles.scss
+@import 'bootstrap/core';
+
+// scss-docs-start caweb-header-search
+.search-container {
+  align-self: center;
+  margin-left: auto;
+  width: 32%;
+
+  form {
+    margin-top: 0;
+    margin-bottom: 0;
+
+    .input-group {
+      flex-wrap: nowrap;
+    }
+
+    .search-textfield {
+      max-height: 38px;
+      border-radius: 5px 0 0 5px !important; // Square borders on right side for iPhone
+      border: 1px solid var(--bs-gray-600, $gray-600);
+
+      &::placeholder {
+        color: var(--bs-black, $black);
+        opacity: 1;
+      }
+
+      &:focus {
+        @include outline(2px);
+        outline-offset: -2px;
+        box-shadow: none;
+        z-index: 3;
+      }
+    }
+
+    .search-button {
+      padding: 0 12px;
+      border: 1px solid;
+      border-radius: 0 5px 5px 0 !important;
+      min-height: 38px;
+      outline-offset: -2px;
+      color: $white;
+      background-color: var(--bs-gray-600, $gray-600);
+      border-color: var(--bs-gray-600, $gray-600);
+
+      &:hover,
+      &:focus {
+        @include outline(2px, #72C2F8);
+        background-color: var(--bs-gray-800, $gray-800);
+        border-color: var(--bs-gray-800, $gray-800);
+        z-index: 3;
+      }
+    }
+  }
+}
+// scss-docs-end caweb-header-search
+
+// scss-docs-start caweb-searchpage
+body.page-template-searchpage {
+  .search-container {
+    width: 100%;
+    margin-top: $spacer * 3;
+    margin-bottom: $spacer * 3;
+  }
+}
+// scss-docs-end caweb-searchpage

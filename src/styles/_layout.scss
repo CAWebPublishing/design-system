@@ -1,0 +1,32 @@
+// src/styles/_layout.scss
+@import 'bootstrap/core';
+
+// scss-docs-start caweb-layout-container-rows
+// Add padding to rows directly after containers
+#page-container .container {
+  > .row {
+    padding-bottom: $spacer * 1.5;
+
+    &:first-child {
+      padding-top: $spacer * 1.5;
+    }
+  }
+}
+// scss-docs-end caweb-layout-container-rows
+
+// scss-docs-start caweb-layout-page-header
+.page-title,
+.page-date {
+  @include make-container();
+
+  @each $breakpoint, $container-max-width in $container-max-widths {
+    @include media-breakpoint-up($breakpoint) {
+      max-width: #{$container-max-width};
+    }
+  }
+}
+
+.page-date {
+  color: var(--bs-secondary-color, $secondary);
+}
+// scss-docs-end caweb-layout-page-header

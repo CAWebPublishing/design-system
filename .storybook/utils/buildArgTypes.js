@@ -1,4 +1,7 @@
 // .storybook/utils/buildArgTypes.js
+const getAttributeEntries = (attributes = {}) =>
+  Object.entries(attributes).filter(([key]) => key !== 'attrs');
+
 const sortByPriority = (entries) =>
   [...entries].sort(
     ([, a], [, b]) =>
@@ -9,7 +12,7 @@ const sortByPriority = (entries) =>
 const buildCategoryPrefixMap = (attributes = {}) => {
   const minPriorityByCategory = new Map();
 
-  Object.values(attributes).forEach((config) => {
+  getAttributeEntries(attributes).forEach(([, config]) => {
     if (!config?.category || typeof config.priority !== 'number' || config.priority <= 0) {
       return;
     }
@@ -51,7 +54,7 @@ export const buildArgTypes = (attributes = {}, defaultAttributes = {}) => {
   const rawArgTypes = {};
   const categoryPrefixes = buildCategoryPrefixMap(attributes);
 
-  sortByPriority(Object.entries(attributes)).forEach(([key, config]) => {
+  sortByPriority(getAttributeEntries(attributes)).forEach(([key, config]) => {
     let resolvedIf = config.if;
 
     if (config.if && 'includes' in config.if) {
@@ -73,7 +76,7 @@ export const buildArgTypes = (attributes = {}, defaultAttributes = {}) => {
       : '';
 
     const entry = {
-      name: config.label,
+      name: config.label ?? config.name,
       description: config.description,
       ...(config.priority !== undefined && { priority: config.priority }),
       ...(config.validation && { validation: config.validation }),
@@ -91,18 +94,32 @@ export const buildArgTypes = (attributes = {}, defaultAttributes = {}) => {
       },
     };
 
-
-    if (config.options) {
+    if (config.control === false) {
+      entry.control = false;
+      if (config.options) {
+        entry.options = config.options;
+      }
+    } else if (config.options) {
       entry.options = config.options;
-      entry.control = {
-        type: config.control || 'select',
-        ...(config.labels && { labels: config.labels }),
-      };
+      if (config.control && typeof config.control === 'object') {
+        entry.control = {
+          type: config.control.type || 'select',
+          ...config.control,
+          ...(config.labels && !config.control.labels && { labels: config.labels }),
+        };
+      } else {
+        entry.control = {
+          type: config.control || 'select',
+          ...(config.labels && { labels: config.labels }),
+        };
+      }
     } else {
-      entry.type = {
-        name: config.type,
-        required: config.required ?? false,
-      };
+      if (config.type !== undefined) {
+        entry.type = {
+          name: config.type,
+          required: config.required ?? false,
+        };
+      }
 
       if (config.control) {
         entry.control = config.control;
@@ -125,9 +142,10 @@ export const buildArgTypes = (attributes = {}, defaultAttributes = {}) => {
 
 export const buildArgs = (attributes = {}, defaultAttributes = {}) => {
   const rawArgs = { ...defaultAttributes };
+  const filteredAttributes = Object.fromEntries(getAttributeEntries(attributes));
 
-  Object.values(attributes).forEach((config) => {
-    if (config.if && 'includes' in config.if) {
+  Object.values(filteredAttributes).forEach((config) => {
+    if (config?.if && 'includes' in config.if) {
       const targetArg = config.if.arg;
       const targetValue = config.if.includes;
       const mirrorKey = `__${targetArg}_includes_${String(targetValue)}`;
@@ -143,7 +161,7 @@ export const buildArgs = (attributes = {}, defaultAttributes = {}) => {
     }
   });
 
-  return applyPriorityOrder(attributes, rawArgs).args;
+  return applyPriorityOrder(filteredAttributes, rawArgs).args;
 };
 
 export default buildArgTypes;

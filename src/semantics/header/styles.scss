@@ -1,9 +1,5 @@
 // src/semantics/header/styles.scss
 @import 'bootstrap/core';
-@import 'utility-header/styles';
-@import 'branding/styles';
-@import 'mobile-controls/styles';
-@import 'navigation/styles';
 
 // scss-docs-start caweb-global-header
 header.global-header {
@@ -71,3 +67,11 @@ header.global-header {
   }
 }
 // scss-docs-end caweb-global-header
+
+// scss-docs-start caweb-header-partials
+@import 'utility-header/styles';
+@import 'branding/styles';
+@import 'mobile-controls/styles';
+@import 'navigation/styles';
+@import 'search/styles';
+// scss-docs-end caweb-header-partials
