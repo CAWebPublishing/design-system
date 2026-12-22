@@ -1,6 +1,7 @@
 // .storybook/manager.js
 import './addons/attribute-builder/index.jsx';
 import './addons/element-builder/index.jsx';
+import './addons/panel-split/index.jsx';
 
 
 const HEADER_RE = /^(?:Hide|Show)\s+(\u200B+)/;

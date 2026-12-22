@@ -4,6 +4,10 @@
     "defaultDir": "src/components/example",
     "defaultCategory": "General"
   },
+  "controlToDiviType": {
+    "boolean": "toggle",
+    "file": "upload"
+  },
   "sections": {
     "core": {
       "enabled": true,
@@ -147,13 +151,8 @@
       "default": "",
       "options": [
         { "value": "", "label": "Auto-infer" },
-        { "value": "text", "label": "text" },
         { "value": "richtext", "label": "richtext" },
         { "value": "toggle", "label": "toggle" },
-        { "value": "select", "label": "select" },
-        { "value": "radio", "label": "radio" },
-        { "value": "inline-radio", "label": "inline-radio" },
-        { "value": "color", "label": "color" },
         { "value": "upload", "label": "upload" }
       ]
     },
@@ -170,7 +169,7 @@
       "placeholder": "convertFontIcon"
     },
     "attrsClassnamesText": {
-      "label": "attrs.classnames (one class or JSON rule per line)",
+      "label": "attrs.classnames (one class per line)",
       "placeholder": "example-class"
     },
     "attrsId": {

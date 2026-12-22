@@ -1,90 +1,95 @@
-# Element Builder Addon (`.storybook/addons/element-builder`)
+# Element Builder Configuration (`builder.json`)
 
-The **Element Builder** addon edits a component's element tree (`elements.json`), static partial (`<slug>.html`), and React component (`<slug>.jsx`) inside a Storybook bottom panel tab, with two-way Controls sync and unsaved live preview over Storybook's manager-to-preview channel [0.1.17].
+`.storybook/addons/element-builder/builder.json` configures the panel tab label, fallback component directory, responsive dock layout widths, autocomplete suggestions for extra HTML attributes, and the allowed tag list rendered by `index.jsx`. Visual styles live separately in `.storybook/addons/element-builder/styles.js` (re-exporting shared base form styles from `../attribute-builder/styles.js`).
 
-Because `builder.json`, `index.jsx`, `treeModel.js`, and `.storybook/utils/elementsApi.js` load at Storybook startup, restart Storybook and hard-refresh the browser tab (`Cmd+Shift+R` / `Ctrl+Shift+R`) after editing them [0.1.17].
+Because `builder.json` is imported into Storybook's manager bundle, restart Storybook and hard-refresh the browser tab (`Cmd+Shift+R` / `Ctrl+Shift+R`) after editing it.
 
-## Files
-
-| File | Role |
-| :--- | :--- |
-| `builder.json` | Configures `panel.title`, `panel.defaultDir`, and the selectable `tags` dropdown list [0.1.17]. |
-| `index.jsx` | Registers `caweb/element-builder/panel`, refreshes attribute keys on `caweb/attributes/updated` and panel activation, syncs bound tag and text values two-way with Controls via `useArgs()`, edits `tagBind` and collapsible `htmlAttrs` with reserved-attribute validation, manages tree actions (`+ Add Child`, `+ Add Sibling`, `↑`, `↓`, `Delete`), switches between `.html` and `.jsx` previews, and emits live preview events [0.1.17]. |
-| `treeModel.js` | Pure tree helpers (`createNode`, `flattenTree`, `findNode`, `updateNode`, `appendChildNode`, `removeNode`, `moveSibling`), tag/attribute validators (`resolveTagName`, `validateHtmlAttrName`, `RESERVED_HTML_ATTRS`), plus client-side `previewHtml()` and `previewJsx()` [0.1.17]. |
-| `livePreviewDecorator.jsx` | Preview-iframe decorator (`elementBuilderPreviewDecorator`) registered in `.storybook/preview.js` that renders unsaved drafts merging `context.args` with `draft.args`, dynamic `tagBind` tags, and interpolated `htmlAttrs` [0.1.17]. |
-| `.storybook/utils/elementsApi.js` | Dev-only endpoints (`GET` and `POST /__caweb/elements` with `Cache-Control: no-store` and `attributeKeys` included in responses) mounted by `.storybook/middleware.js`, restricted to `src/components` and `src/semantics` [0.1.17]. |
-
-## Configuration (`builder.json`)
+## Top-Level Structure
 
 ```json
 {
-  "panel": {
-    "title": "Element Builder",
-    "defaultDir": "src/components/panel"
-  },
-  "tags": [
-    { "value": "div", "label": "div" },
-    { "value": "section", "label": "section" }
-  ]
+  "panel": {},
+  "layout": {},
+  "commonHtmlAttrs": [],
+  "tags": []
 }
 ```
 
-- `panel.title` — Tab heading shown in Storybook's addon bar (falls back to `"Element Builder"`) [0.1.17].
-- `panel.defaultDir` — Fallback target path when `guessDirFromTitle()` cannot match `Components/...` or `Semantics/...` [0.1.17].
-- `tags` — Array of `{ value, label }` entries populating the **Tag (fallback)** `<select>` [0.1.17]. Server validation requires lowercase HTML tag names matching `/^[a-z][a-z0-9-]*$/` [0.1.17].
+### 1. `panel`
 
-## Node Schema (`elements.json`)
+Controls tab metadata and fallback path resolution in `index.jsx`:
 
-`elements.json` stores an array of root nodes with nested `children` [0.1.17]:
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `title` | `string` | `"Element Builder"` | Label displayed on the Storybook panel tab. |
+| `defaultDir` | `string` | `"src/components/panel"` | Placeholder on the target directory input when no story path is loaded. |
+
+### 2. `layout`
+
+Controls how `ResizeObserver` switches between bottom-docked (single non-wrapping horizontal row with **Element Tree**, **Selected Element**, and a flex-growing **Generated Output Preview** on the right) and side-docked (vertical single-column stack):
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `wideBreakpoint` | `number` | `820` | Minimum panel width in pixels required to lay out the three panes side by side without wrapping. Below this width, all panes stack vertically at `100%` width. |
+| `treeWidth` | `number` | `240` | Fixed pixel width (`flex: 0 0 <treeWidth>px`) of the **Element Tree** pane in wide/bottom-docked mode. |
+| `selectedWidth` | `number` | `280` | Fixed pixel width (`flex: 0 0 <selectedWidth>px`) of the **Selected Element** pane in wide/bottom-docked mode. Any remaining horizontal width goes to **Generated Output Preview** (`flex: 1 1 0%`). |
+
+### 3. `commonHtmlAttrs`
+
+Array of HTML and ARIA attribute names populating the `<datalist id="caweb-common-html-attrs">` autocomplete dropdown under **Extra HTML attributes**:
 
 ```json
-[
-  {
-    "id": "el-root",
-    "tag": "div",
-    "tagBind": "",
-    "attrs": {
-      "classnames": ["panel"],
-      "id": "",
-      "style": {}
-    },
-    "htmlAttrs": {},
-    "text": "",
-    "bind": "",
-    "children": [
-      {
-        "id": "el-heading",
-        "tag": "h2",
-        "tagBind": "titleHeadingLevel",
-        "attrs": {
-          "classnames": ["panel-title"],
-          "id": "",
-          "style": {}
-        },
-        "htmlAttrs": {
-          "aria-labelledby": "{{panelId}}"
-        },
-        "text": "Panel Heading",
-        "bind": "heading",
-        "children": []
-      }
-    ]
-  }
+"commonHtmlAttrs": [
+  "role",
+  "aria-label",
+  "aria-labelledby",
+  "aria-describedby",
+  "aria-expanded",
+  "aria-controls",
+  "aria-hidden",
+  "tabindex",
+  "type",
+  "href",
+  "target",
+  "rel",
+  "alt",
+  "title"
 ]
 ```
 
-- `tag` — Lowercase fallback HTML element name [0.1.17]. Void elements (`img`, `input`, `br`, `hr`, and related HTML void tags) self-close in JSX and omit closing tags in HTML [0.1.17].
-- `tagBind` — Optional attribute key from `attributes.json` (auto-suggested via `<datalist>`) that dynamically picks the rendered tag (for example, `titleHeadingLevel`), validated against `/^[a-z][a-z0-9-]*\$/` and non-void tags. Emits `data-tag-bind="<key>"` in `<slug>.html` and declares capitalized `Tag0`, `Tag1`, ... variables in `<slug>.jsx` falling back to `tag` via `||`.
+- Any valid HTML or `aria-*` / `data-*` attribute can still be typed manually even if omitted from `commonHtmlAttrs`.
+- Reserved attributes (`class`, `id`, `style`, `data-bind`, `data-tag-bind`) are still validated and blocked by `validateHtmlAttrName()` so they stay managed by their dedicated fields.
+
+### 4. `tags`
+
+Array of `{ value, label }` entries populating the **Tag (fallback)** `<select>` dropdown for each node in the tree:
+
+```json
+"tags": [
+  { "value": "div", "label": "div" },
+  { "value": "section", "label": "section" },
+  { "value": "figure", "label": "figure" },
+  { "value": "figcaption", "label": "figcaption" }
+]
+```
+
+- `value` is the HTML element tag written to `elements.json`, `<slug>.html`, and `<slug>.jsx` when `tagBind` (`data-tag-bind`) is empty or unset.
+- `label` is the visible text shown inside the dropdown.
+
+## Node Schema
+
+- `tag` — Fallback HTML tag string selected from `tags`.
+- `tagBind` — Attribute key mapped to `data-tag-bind` for dynamic heading or wrapper tags, synced two-way with Controls via `useArgs()`.
 - `attrs` — Uses the same shape as `schemas/README.md`: `classnames` (`string` or `string[]`), `id` (`string`), and `style` (plain object, converted to kebab-case inline CSS in `.html`).
-- `htmlAttrs` — Optional map of extra HTML attributes (edited inside the collapsed **Extra HTML attributes** disclosure). Supports `{{attrKey}}` value interpolation, boolean HTML attributes (`checked`, `disabled`, `hidden`, `multiple`, `muted`, `open`, `readonly`, `required`, `selected`), React DOM prop mapping (`for` -> `htmlFor`, `tabindex` -> `tabIndex`, `readonly` -> `readOnly`, and related props), and rejects reserved names (`class`, `classname`, `id`, `style`, `data-bind`, `data-tag-bind`).
-- `bind` — Optional attribute key from the component's `attributes.json` (auto-suggested via `<datalist>`) [0.1.17]. Emits `data-bind="<key>"` in `<slug>.html` and reads `values.<key>` (falling back to `text` via `||`) in `<slug>.jsx` and live preview [0.1.17].
-- `text` — Static inner text or fallback text when `bind` is set [0.1.17].
-- `children` — Nested child element nodes [0.1.17].
+- `htmlAttrs` — Extra non-reserved attributes supporting `{{attrKey}}` interpolation.
+- `bind` — Attribute key mapped to `data-bind` for dynamic inner content, synced two-way with Controls via `useArgs()`.
+- `text` — Fallback inner text when unbound or empty.
+- `children` — Nested child element nodes.
 
 When generating `<slug>.jsx` and rendering live preview, root-level `attrs` and per-attribute `attrs.classnames` strings (`string` or `string[]`) from `attributes.json` merge onto the root or bound element alongside `values.className`.
 
-## Channel Events & Controls Sync
+## Common Customization Recipes
 
-- `caweb/attributes/updated` — Emitted by **Attribute Builder** after saving, deleting, or reordering attributes so **Element Builder** refreshes `attributesMap` and `data-bind` / `data-tag-bind` suggestions without discarding unsaved tree edits.
-- `caweb/element-builder/preview` — Payload `{ storyId, elements, attributes, args }` emitted when **Live preview** is checked, the Element Builder tab is active, and the tree has unsaved changes (`isDirty`) [0.1.17]. `elementBuilderPreviewDecorator` merges `context.args` with `draft.args` for matching `context.id` [0.1.17].
-- `caweb/element-builder/preview-clear` — Payload `{ storyId }` [0.1.17]. Restores the saved component after saving, clicking **Discard Unsaved Changes**, switching stories, or leaving the **Element Builder** tab [0.1.17].
+- **Add semantic HTML tags (such as `figure`, `figcaption`, `main`, or `aside`):** append `{ "value": "figure", "label": "figure" }` objects to `tags`.
+- **Adjust when the panel collapses to stacked mode:** raise or lower `layout.wideBreakpoint` (for example, `720` on smaller laptop screens or `960` to give **Generated Output Preview** more minimum width).
+- **Add project-specific autocomplete attributes:** append strings like `"loading"`, `"decoding"`, or `"data-bs-toggle"` to `commonHtmlAttrs`.

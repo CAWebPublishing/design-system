@@ -1,6 +1,6 @@
 # Storybook Setup
 
-Storybook configuration for the design system, covering category sorting, conditional controls, global layout styles, live validation errors, and both custom builder panels.
+Storybook configuration for the design system, covering category sorting, conditional controls, global layout styles, live validation errors, env-driven dev startup, and both custom builder panels.
 
 ## Quick Links
 
@@ -43,6 +43,9 @@ Storybook configuration for the design system, covering category sorting, condit
 
 ## Server Config
 
+- `scripts/start-storybook.js` (`npm run storybook`) loads `.env` and `.env.local` (with `.env.local` overriding `.env`, and shell env vars taking priority over both) before spawning `storybook dev` with `CI: 'true'` and `BROWSER: 'none'` so restarts never open duplicate tabs (filtering out any legacy `--no-open` flag removed in Storybook 11):
+  - `SB_DEV_PORT` — Dev server port (defaults to `6006`; overridden by `-p` / `--port`).
+  - `SB_DEV_HOST` — Bind host passed via `-h` (for example, `0.0.0.0`; overridden by `-h` / `--host`).
 - `main.js` sets up React Webpack 5, story globs, addons, static files, and lazy-loads `../webpack.config.js` inside `webpackFinal` so native `.node` files stay out of config bundling.
 - `middleware.js` attaches `registerAttributesMiddleware(router)` and `registerElementsMiddleware(router)` onto Storybook's dev server.
 - Restart Storybook and hard-refresh the browser after editing `main.js`, `manager.js`, `middleware.js`, `utils/attributesApi.js`, `utils/elementsApi.js`, or files under `addons/`.
@@ -60,7 +63,7 @@ Storybook configuration for the design system, covering category sorting, condit
 
 ## Dev APIs
 
-- `utils/attributesApi.js` handles `GET`, `POST`, `PUT` (key reordering with root `attrs` kept first), and `DELETE` on `/__caweb/attributes` (with `Cache-Control: no-store` and `divi.d4` accepting a `string`, `string[]`, or `{ name, expand }` object), plus `POST /__caweb/schema` for schema regeneration.
+- `utils/attributesApi.js` handles `GET`, `POST`, `PUT` (key reordering with root `attrs` kept first), and `DELETE` on `/__caweb/attributes` (with `Cache-Control: no-store`, `attrs.classnames` restricted to `string | string[]`, and `divi.d4` accepting a `string`, `string[]`, or `{ name, expand }` object), plus `POST /__caweb/schema` for schema regeneration.
 - `utils/elementsApi.js` handles `GET` and `POST` on `/__caweb/elements` (with `Cache-Control: no-store` and `attributeKeys` included in responses) to load and write `elements.json`, `<slug>.html`, and `<slug>.jsx`, compiling root and per-attribute `attrs` rules from `attributes.json`, `tagBind` / `data-tag-bind`, and validated `htmlAttrs` with `{{attrKey}}` interpolation.
 - Both modules restrict file reads and writes to `src/components` and `src/semantics`.
 
@@ -68,7 +71,7 @@ Storybook configuration for the design system, covering category sorting, condit
 
 ## Builder Panels
 
-- `addons/attribute-builder/` registers the Attribute Builder tab configured via `builder.json` and emits `caweb/attributes/updated` after saves, deletes, and reorders (see `addons/attribute-builder/README.md` and `schemas/README.md`).
+- `addons/attribute-builder/` registers the Attribute Builder tab configured via `builder.json` with a live attribute count pill in the tab title, auto-maps `boolean` -> `toggle` and `file` -> `upload` for `divi.type` when present in `builder.json`, renders a boolean switch for `defaultValueText` when using a boolean control, writes `control: { type, labels }` alongside top-level `options`, and emits `caweb/attributes/updated` after saves, deletes, and reorders (see `addons/attribute-builder/README.md` and `schemas/README.md`).
 - `addons/element-builder/` registers the Element Builder tab (`caweb/element-builder/panel`) to edit nested HTML nodes (`tag`, `tagBind`, `attrs`, `htmlAttrs`, `bind`, `text`, `children`), sync bound tag and text values two-way with Controls via `useArgs()`, refresh attribute keys on `caweb/attributes/updated`, reorder siblings (`↑` / `↓`), preview `.html` and `.jsx`, and broadcast unsaved trees (see `addons/element-builder/README.md`).
 
 [Back to top](#storybook-setup)

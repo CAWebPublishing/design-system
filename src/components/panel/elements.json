@@ -1,0 +1,84 @@
+[
+  {
+    "id": "el-root",
+    "tag": "div",
+    "tagBind": "",
+    "attrs": {
+      "classnames": [
+        "panel"
+      ],
+      "id": "",
+      "style": {}
+    },
+    "htmlAttrs": {},
+    "text": "",
+    "bind": "",
+    "children": [
+      {
+        "id": "el-hd3get6",
+        "tag": "div",
+        "tagBind": "",
+        "attrs": {
+          "classnames": [
+            "card-header"
+          ],
+          "id": "",
+          "style": {}
+        },
+        "htmlAttrs": {},
+        "text": "",
+        "bind": "",
+        "children": [
+          {
+            "id": "el-p6mqd6v",
+            "tag": "h4",
+            "tagBind": "titleHeadingLevel",
+            "attrs": {
+              "classnames": [],
+              "id": "",
+              "style": {}
+            },
+            "htmlAttrs": {},
+            "text": "",
+            "bind": "title",
+            "children": []
+          },
+          {
+            "id": "el-sno08h2",
+            "tag": "div",
+            "tagBind": "",
+            "attrs": {
+              "classnames": [
+                "options"
+              ],
+              "id": "",
+              "style": {}
+            },
+            "htmlAttrs": {},
+            "text": "",
+            "bind": "",
+            "children": [
+              {
+                "id": "el-cnxih5c",
+                "tag": "a",
+                "tagBind": "",
+                "attrs": {
+                  "classnames": [],
+                  "id": "",
+                  "style": {}
+                },
+                "htmlAttrs": {
+                  "href": "{{buttonLinkUrl}}",
+                  "target": "{{buttonLinkTarget}}"
+                },
+                "text": "",
+                "bind": "",
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

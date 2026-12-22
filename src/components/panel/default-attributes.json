@@ -1,3 +1,12 @@
 {
-  "layout": "default"
+  "layout": "default",
+  "title": "",
+  "titleColor": "",
+  "showButton": false,
+  "buttonText": "",
+  "buttonLinkUrl": "",
+  "buttonLinkTarget": "_blank",
+  "titleHeadingLevel": "h4",
+  "content": "",
+  "titleAlign": "left"
 }

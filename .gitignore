@@ -32,7 +32,6 @@ coverage/
 .stylelintcache
 
 # Environment & local overrides
-.env
 .env.*
 !.env.example
 

@@ -21,8 +21,7 @@
     "./schemas/*": "./schemas/*"
   },
   "scripts": {
-    "storybook": "storybook",
-    "design": "storybook dev -h danny.com -p 9090",
+    "design": "node scripts/start-storybook.js",
     "export:divi": "node scripts/storybook-to-divi.js src/components ../wpe/wp-content/themes/CAWeb/divi/src/modules caweb --clean",
     "build": "webpack build",
     "build:prod": "webpack build --mode production",

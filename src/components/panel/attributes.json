@@ -5,7 +5,6 @@
     "priority": 1,
     "category": "Style",
     "description": "Here you can choose the style in which to display the panel.",
-    "control": "select",
     "options": [
       "none",
       "default",
@@ -14,16 +13,146 @@
       "overstated",
       "understated"
     ],
-    "labels": {
-      "none": "None",
-      "default": "Default",
-      "standout": "Standout",
-      "standout highlight": "Standout Highlight",
-      "overstated": "Overstated",
-      "understated": "Understated"
+    "control": {
+      "type": "select",
+      "labels": {
+        "none": "None",
+        "default": "Default",
+        "standout": "Standout",
+        "standout highlight": "Standout Highlight",
+        "overstated": "Overstated",
+        "understated": "Understated"
+      }
     },
     "divi": {
       "d4": "panel_layout"
+    }
+  },
+  "title": {
+    "label": "Heading",
+    "type": "string",
+    "priority": 2,
+    "category": "Header",
+    "description": "Here you can enter a header title for the panel.",
+    "control": "text"
+  },
+  "titleColor": {
+    "label": "Heading Color",
+    "type": "string",
+    "priority": 3,
+    "category": "Header",
+    "control": "color",
+    "divi": {
+      "d4": "heading_text_color"
+    }
+  },
+  "showButton": {
+    "label": "Read More Button",
+    "type": "boolean",
+    "priority": 4,
+    "category": "Header",
+    "description": "Toggle to include or exclude a button in the panel.",
+    "control": "boolean",
+    "divi": {
+      "type": "toggle",
+      "d4": "show_button"
+    }
+  },
+  "buttonText": {
+    "label": "Button Text",
+    "type": "string",
+    "priority": 5,
+    "category": "Header",
+    "description": "Here you can enter the text that will be used for the button.",
+    "control": "text",
+    "if": {
+      "arg": "showButton",
+      "truthy": true
+    },
+    "divi": {
+      "d4": "button_text"
+    }
+  },
+  "buttonLinkUrl": {
+    "label": "Button Link",
+    "type": "string",
+    "priority": 6,
+    "category": "Header",
+    "description": "Here you can enter the URL that the button will link to.",
+    "control": "text",
+    "divi": {
+      "d4": "button_link"
+    }
+  },
+  "buttonLinkTarget": {
+    "label": "Open in New Tab",
+    "type": "string",
+    "priority": 7,
+    "category": "Header",
+    "description": "Toggle to open the button link in a new tab.",
+    "control": "text",
+    "divi": {
+      "type": "toggle",
+      "d4": "button_target"
+    }
+  },
+  "titleHeadingLevel": {
+    "label": "Heading Level",
+    "type": "string",
+    "priority": 8,
+    "category": "Header Design",
+    "options": [
+      "h1",
+      "h2",
+      "h3",
+      "h4",
+      "h5"
+    ],
+    "control": {
+      "type": "select",
+      "labels": {
+        "h1": "H1",
+        "h2": "H2",
+        "h3": "H3",
+        "h4": "H4",
+        "h5": "H5"
+      }
+    },
+    "divi": {
+      "d4": "heading_size"
+    }
+  },
+  "content": {
+    "label": "Content",
+    "type": "string",
+    "priority": 9,
+    "category": "Body",
+    "description": "Here you can create the content that will be used within the panel.",
+    "control": "text",
+    "divi": {
+      "type": "richtext"
+    }
+  },
+  "titleAlign": {
+    "label": "Heading Alignment",
+    "type": "string",
+    "priority": 10,
+    "category": "Header Design",
+    "options": [
+      "left",
+      "center",
+      "right"
+    ],
+    "control": {
+      "type": "select",
+      "labels": {
+        "left": "Left",
+        "center": "Center",
+        "right": "Right"
+      }
+    },
+    "divi": {
+      "d4": "heading_align"
     }
   }
 }

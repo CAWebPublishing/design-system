@@ -81,6 +81,37 @@ function reorderObjectKeys(source, orderedKeys, { pinAttrsFirst = false } = {}) 
   return next;
 }
 
+function sortAndRenumberAttributes(attrs, defaults, { trustKeyOrder = false } = {}) {
+  const entries = Object.entries(attrs).filter(([k]) => k !== 'attrs');
+
+  const ordered = trustKeyOrder
+    ? entries
+    : entries
+        .map(([key, def], index) => {
+          const raw = Number(def?.priority);
+          const priority =
+            Number.isFinite(raw) && raw > 0 ? raw : Number.MAX_SAFE_INTEGER;
+          return { key, def, priority, index };
+        })
+        .sort((a, b) => a.priority - b.priority || a.index - b.index)
+        .map(({ key, def }) => [key, def]);
+
+  const nextAttrs = {};
+  if (Object.prototype.hasOwnProperty.call(attrs, 'attrs')) {
+    nextAttrs.attrs = attrs.attrs;
+  }
+
+  const nextDefaults = {};
+  ordered.forEach(([key, def], idx) => {
+    nextAttrs[key] = { ...def, priority: idx + 1 };
+    if (Object.prototype.hasOwnProperty.call(defaults, key)) {
+      nextDefaults[key] = defaults[key];
+    }
+  });
+
+  return { nextAttrs, nextDefaults };
+}
+
 function validateAttrsObject(attrs) {
   if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs)) {
     return 'attrs must be an object.';
@@ -278,8 +309,9 @@ export function registerAttributesMiddleware(app) {
           }
           attrs.attrs = rootAttrs;
         }
-        writeJsonFile(attrsPath, attrs);
-        sendJson(res, 200, { ok: true, key: 'attrs', attributes: attrs, defaults });
+        const reordered = reorderObjectKeys(attrs, [], { pinAttrsFirst: true });
+        writeJsonFile(attrsPath, reordered);
+        sendJson(res, 200, { ok: true, key: 'attrs', attributes: reordered, defaults });
         return;
       }
 
@@ -302,10 +334,11 @@ export function registerAttributesMiddleware(app) {
       attrs[key] = definition;
       defaults[key] = defaultValue;
 
-      writeJsonFile(attrsPath, attrs);
-      writeJsonFile(defaultsPath, defaults);
+      const { nextAttrs, nextDefaults } = sortAndRenumberAttributes(attrs, defaults);
+      writeJsonFile(attrsPath, nextAttrs);
+      writeJsonFile(defaultsPath, nextDefaults);
 
-      sendJson(res, 200, { ok: true, key, attributes: attrs, defaults });
+      sendJson(res, 200, { ok: true, key, attributes: nextAttrs, defaults: nextDefaults });
     } catch (err) {
       sendJson(res, 500, { error: err.message });
     }
@@ -327,10 +360,15 @@ export function registerAttributesMiddleware(app) {
 
       const attrsPath = path.join(dir, 'attributes.json');
       const defaultsPath = path.join(dir, 'default-attributes.json');
-      const nextAttrs = reorderObjectKeys(readJsonFile(attrsPath), order, {
+      const reorderedAttrs = reorderObjectKeys(readJsonFile(attrsPath), order, {
         pinAttrsFirst: true,
       });
-      const nextDefaults = reorderObjectKeys(readJsonFile(defaultsPath), order);
+      const reorderedDefaults = reorderObjectKeys(readJsonFile(defaultsPath), order);
+      const { nextAttrs, nextDefaults } = sortAndRenumberAttributes(
+        reorderedAttrs,
+        reorderedDefaults,
+        { trustKeyOrder: true }
+      );
 
       writeJsonFile(attrsPath, nextAttrs);
       writeJsonFile(defaultsPath, nextDefaults);
@@ -363,10 +401,13 @@ export function registerAttributesMiddleware(app) {
       delete attrs[key];
       delete defaults[key];
 
-      writeJsonFile(attrsPath, attrs);
-      writeJsonFile(defaultsPath, defaults);
+      const { nextAttrs, nextDefaults } = sortAndRenumberAttributes(attrs, defaults, {
+        trustKeyOrder: true,
+      });
+      writeJsonFile(attrsPath, nextAttrs);
+      writeJsonFile(defaultsPath, nextDefaults);
 
-      sendJson(res, 200, { ok: true, attributes: attrs, defaults });
+      sendJson(res, 200, { ok: true, attributes: nextAttrs, defaults: nextDefaults });
     } catch (err) {
       sendJson(res, 500, { error: err.message });
     }

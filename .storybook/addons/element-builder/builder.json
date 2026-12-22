@@ -3,6 +3,27 @@
     "title": "Element Builder",
     "defaultDir": "src/components/panel"
   },
+  "layout": {
+    "wideBreakpoint": 820,
+    "treeWidth": 240,
+    "selectedWidth": 280
+  },
+  "commonHtmlAttrs": [
+    "role",
+    "aria-label",
+    "aria-labelledby",
+    "aria-describedby",
+    "aria-expanded",
+    "aria-controls",
+    "aria-hidden",
+    "tabindex",
+    "type",
+    "href",
+    "target",
+    "rel",
+    "alt",
+    "title"
+  ],
   "tags": [
     { "value": "div", "label": "div" },
     { "value": "section", "label": "section" },

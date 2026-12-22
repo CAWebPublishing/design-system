@@ -1,6 +1,8 @@
 // .storybook/addons/attribute-builder/formModel.js
 import builderConfig from './builder.json';
 
+export const ROOT_ATTRS_KEY = '__root_attrs__';
+
 export const KNOWN_KEYS = new Set([
   'label',
   'name',
@@ -17,6 +19,41 @@ export const KNOWN_KEYS = new Set([
   'validation',
   'divi',
 ]);
+
+export function extractControlType(controlValue) {
+  if (typeof controlValue === 'string') {
+    const trimmed = controlValue.trim();
+    if (trimmed.startsWith('{')) {
+      try {
+        return JSON.parse(trimmed)?.type || '';
+      } catch {
+        return '';
+      }
+    }
+    return trimmed;
+  }
+  if (controlValue && typeof controlValue === 'object') {
+    return controlValue.type || '';
+  }
+  return '';
+}
+
+export function resolveDiviTypeForControl(controlValue) {
+  const controlType = extractControlType(controlValue);
+  const target = builderConfig.controlToDiviType?.[controlType];
+  if (!target) return null;
+
+  const diviOptions = builderConfig.fields?.diviType?.options || [];
+  const exists = diviOptions.some((opt) =>
+    typeof opt === 'string' ? opt === target : opt?.value === target
+  );
+
+  return exists ? target : null;
+}
+
+export function isBooleanDefaultField(form) {
+  return extractControlType(form.control) === 'boolean';
+}
 
 export function slugSegment(value = '') {
   return value
@@ -101,14 +138,18 @@ export function parseAttrsFields(classnamesText, idText, styleText, labelPrefix 
 }
 
 export function createEmptyForm(
-  defaultCategory = builderConfig.panel?.defaultCategory || 'General'
+  defaultCategory = builderConfig.panel?.defaultCategory || 'General',
+  defaultPriority = ''
 ) {
   const f = builderConfig.fields || {};
   return {
     key: '',
     label: '',
     type: f.type?.default ?? 'string',
-    priority: '',
+    priority:
+      defaultPriority !== '' && defaultPriority !== null && defaultPriority !== undefined
+        ? String(defaultPriority)
+        : '',
     category: defaultCategory,
     description: '',
     attrRequired: false,
@@ -134,6 +175,28 @@ export function createEmptyForm(
     extraDiviFields: {},
     extraFields: {},
   };
+}
+
+export function rootAttrsToForm(rootAttrs, defaultCategory) {
+  const base = createEmptyForm(defaultCategory);
+  const a = rootAttrs && typeof rootAttrs === 'object' ? rootAttrs : {};
+  return {
+    ...base,
+    key: ROOT_ATTRS_KEY,
+    label: 'Root HTML Attributes',
+    attrsClassnamesText: formatClassnames(a.classnames),
+    attrsId: typeof a.id === 'string' ? a.id : '',
+    attrsStyleText: a.style ? JSON.stringify(a.style, null, 2) : '',
+  };
+}
+
+export function formToRootAttrs(form) {
+  return parseAttrsFields(
+    form.attrsClassnamesText,
+    form.attrsId,
+    form.attrsStyleText,
+    'attrs'
+  );
 }
 
 export function attributeToForm(attrKey, def, defaultValue) {
@@ -171,13 +234,17 @@ export function attributeToForm(attrKey, def, defaultValue) {
     }
   }
 
+  const rawLabels =
+    (def.control && typeof def.control === 'object' && def.control.labels) ||
+    def.labels;
+
   const controlValue =
     typeof def.control === 'string'
       ? def.control
       : def.control === false
         ? 'false'
         : def.control && typeof def.control === 'object'
-          ? JSON.stringify(def.control)
+          ? def.control.type || JSON.stringify(def.control)
           : f.control?.default ?? '';
 
   return {
@@ -196,8 +263,8 @@ export function attributeToForm(attrKey, def, defaultValue) {
           .join('\n')
       : '',
     labelsText:
-      def.labels && typeof def.labels === 'object'
-        ? Object.entries(def.labels)
+      rawLabels && typeof rawLabels === 'object'
+        ? Object.entries(rawLabels)
             .map(([k, val]) => `${k}: ${val}`)
             .join('\n')
         : '',
@@ -221,9 +288,15 @@ export function attributeToForm(attrKey, def, defaultValue) {
   };
 }
 
-function parseDefaultForType(type, raw) {
+function parseDefaultForType(type, raw, controlValue) {
+  if (extractControlType(controlValue) === 'boolean') {
+    return String(raw).trim().toLowerCase() === 'true';
+  }
   if (type === 'boolean') {
-    return raw.trim() === 'true';
+    const trimmed = String(raw).trim().toLowerCase();
+    if (trimmed === 'true') return true;
+    if (trimmed === 'false') return false;
+    throw new Error('Default value for boolean must be "true" or "false".');
   }
   if (type === 'number') {
     return raw.trim() === '' ? 0 : Number(raw);
@@ -258,14 +331,16 @@ export function formToPayload(form) {
   if (form.category.trim() !== '') definition.category = form.category.trim();
   if (form.description.trim() !== '') definition.description = form.description.trim();
   if (form.attrRequired) definition.required = true;
+
+  let parsedControl;
   if (form.control.trim() !== '') {
     const rawCtrl = form.control.trim();
     if (rawCtrl === 'false') {
-      definition.control = false;
+      parsedControl = false;
     } else if (rawCtrl.startsWith('{')) {
-      definition.control = JSON.parse(rawCtrl);
+      parsedControl = JSON.parse(rawCtrl);
     } else {
-      definition.control = rawCtrl;
+      parsedControl = rawCtrl;
     }
   }
 
@@ -281,11 +356,12 @@ export function formToPayload(form) {
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
+  let labelsMap = null;
   if (labelLines.length > 0) {
     if (!definition.options) {
       throw new Error('labels requires at least one entry in options.');
     }
-    const labelsMap = {};
+    labelsMap = {};
     for (const line of labelLines) {
       const sep = line.indexOf(':');
       if (sep === -1) {
@@ -293,7 +369,15 @@ export function formToPayload(form) {
       }
       labelsMap[line.slice(0, sep).trim()] = line.slice(sep + 1).trim();
     }
-    definition.labels = labelsMap;
+  }
+
+  if (labelsMap && parsedControl !== false) {
+    definition.control =
+      parsedControl && typeof parsedControl === 'object'
+        ? { ...parsedControl, labels: labelsMap }
+        : { ...(parsedControl ? { type: parsedControl } : {}), labels: labelsMap };
+  } else if (parsedControl !== undefined) {
+    definition.control = parsedControl;
   }
 
   const attrAttrs = parseAttrsFields(
@@ -353,6 +437,6 @@ export function formToPayload(form) {
   return {
     key: form.key.trim(),
     definition,
-    defaultValue: parseDefaultForType(form.type, form.defaultValueText),
+    defaultValue: parseDefaultForType(form.type, form.defaultValueText, form.control),
   };
 }

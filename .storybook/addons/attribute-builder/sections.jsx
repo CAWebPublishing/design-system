@@ -1,6 +1,7 @@
 // .storybook/addons/attribute-builder/sections.jsx
 import React from 'react';
 import builderConfig from './builder.json';
+import { isBooleanDefaultField } from './formModel.js';
 import { fieldStyle, inputStyle, fieldsetStyle, legendStyle } from './styles.js';
 
 const fieldMeta = (name) => builderConfig.fields?.[name] || {};
@@ -206,6 +207,49 @@ function renderField(name, form, update, attrKeys = []) {
   }
 
   if (name === 'defaultValueText') {
+    if (isBooleanDefaultField(form)) {
+      const isTrue = String(form.defaultValueText).trim().toLowerCase() === 'true';
+      return (
+        <div key={name} style={fieldStyle}>
+          <FieldHeading name={name} suffix=" (boolean)" />
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isTrue}
+            onClick={() => update('defaultValueText', isTrue ? 'false' : 'true')}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              width: 'fit-content',
+              padding: '3px 8px 3px 3px',
+              borderRadius: 999,
+              border: '1px solid #c9d1d9',
+              background: isTrue ? '#029cfd' : '#e6ebf1',
+              color: isTrue ? '#fff' : '#2e3438',
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <span
+              aria-hidden="true"
+              style={{
+                width: 16,
+                height: 16,
+                borderRadius: '50%',
+                background: '#fff',
+                boxShadow: '0 1px 2px rgba(0, 0, 0, 0.2)',
+                transform: isTrue ? 'translateX(2px)' : 'translateX(0)',
+                transition: 'transform 120ms ease',
+              }}
+            />
+            <span>{isTrue ? 'True' : 'False'}</span>
+          </button>
+        </div>
+      );
+    }
+
     return (
       <label key={name} style={fieldStyle}>
         <FieldHeading
@@ -218,13 +262,11 @@ function renderField(name, form, update, attrKeys = []) {
           value={form.defaultValueText}
           onChange={(e) => update('defaultValueText', e.target.value)}
           placeholder={
-            form.type === 'boolean'
-              ? 'true or false'
-              : form.type === 'array'
-                ? '[]'
-                : form.type === 'object'
-                  ? '{}'
-                  : meta.placeholder
+            form.type === 'array'
+              ? '[]'
+              : form.type === 'object'
+                ? '{}'
+                : meta.placeholder
           }
         />
       </label>
