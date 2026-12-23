@@ -2,7 +2,7 @@
   "layout": "default",
   "title": "",
   "showButton": false,
-  "buttonText": "",
+  "buttonLinkText": "",
   "buttonLinkUrl": "",
   "buttonLinkTarget": true,
   "titleHeadingLevel": "h4",

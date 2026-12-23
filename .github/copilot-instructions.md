@@ -3,4 +3,5 @@
 - Declare Storybook control validation inside `attributes.json` (`type`, `domain`, `allowRelative`, `required`, `itemField`). Do not run `npm run schema:attributes` or `npm run schema:attributes:check` automatically during general chat—only run them when explicitly requested or inside a `.prompt.md` workflow.
 - Compiled assets belong in `build/` (dual development `.js`/`.css` and comment-free production `.min.js`/`.min.css`). Do not run `npm run build` automatically unless explicitly requested.
 - Track changes under `## [Unreleased]` in `CHANGELOG.md` using Keep a Changelog format. When creating a baseline, use the version from `package.json` and the current date in `YYYY-MM-DD` format.
+- Until the user says otherwise, do not modify files in `src/components/`, including generated files.
 - When asked for "Conventional Commits", return copy/paste-ready commit messages only: review all current worktree changes and split them into separate Conventional Commit lines by logical change, each with an appropriate type and scope (for example, `feat(attribute-builder): ...`, `fix(card): ...`, `chore(storybook): ...`, or `docs: ...`).

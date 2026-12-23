@@ -18,6 +18,14 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 - Layout, override, search, breadcrumb, and expanded card SCSS modules organized with `scss-docs` blocks, plus repo docs and `.gitignore` [0.1.11].
 
 ### Changed
+- Added a temporary instruction not to modify files in `src/components/`.
+- Consolidated Element Builder's story-argument listener into its addon entry.
+- Moved JavaScript tests into the root `tests/` directory.
+- Element Builder static class names support `{{attrKey}}` interpolation in previews and generated JSX.
+- Element Builder supports conditional element visibility in live and generated JSX previews.
+- Panel's default story supplies the `buttonLinkText` control value used by inner-text interpolation.
+- Element Builder resends active drafts when the Storybook preview iframe reloads.
+- Element Builder supports `{{attrKey}}` interpolation in inner text and bound-text fallbacks.
 - Element Builder omits `data-bind` and `data-tag-bind` from HTML output while retaining content and tag bindings in `elements.json` and generated JSX.
 - Element Builder provides an Add Class editor for static classes and conditional rules, with example placeholders, an operator selector, and a separate attribute binding for each rule. Conditional class names support `{{value}}` without a separate output-type selector.
 - Element Builder now links the `attrs.classnames` editor to the conditional rules documentation.
@@ -35,6 +43,8 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 - Updated `package.json` metadata, exports, and build scripts for `0.1.0`, and removed tracked `.DS_Store` files [0.1.11].
 
 ### Fixed
+- Initialize Element Builder interpolation when Storybook prepares a story after the builder mounts.
+- Element Builder output previews update when Controls change in Split View.
 - Let Element Builder conditional class rules use a selected attribute independently of text binding, and prevent saving invalid classname drafts.
 - Apply the default card class for the custom card layout.
 - Keep the global footer at the bottom of short pages with a viewport-height flex layout, while allowing long pages to scroll naturally.

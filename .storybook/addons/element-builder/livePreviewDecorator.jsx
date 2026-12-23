@@ -1,10 +1,12 @@
 // .storybook/addons/element-builder/livePreviewDecorator.jsx
 import React from 'react';
 import { addons, useEffect, useState } from 'storybook/preview-api';
-import { evaluateClassnames } from '../../utils/classnameRules.js';
+import { evaluateClassnames, matchesCondition } from '../../utils/classnameRules.js';
+import { interpolateWithArgs } from './treeModel.js';
 
 export const LIVE_PREVIEW_EVENT = 'caweb/element-builder/preview';
 export const LIVE_PREVIEW_CLEAR_EVENT = 'caweb/element-builder/preview-clear';
+export const LIVE_PREVIEW_READY_EVENT = 'caweb/element-builder/preview-ready';
 
 const VOID_TAGS = new Set([
   'area',
@@ -36,6 +38,7 @@ function resolveTagName(fallbackTag, dynamicValue) {
 }
 
 function renderLiveNode(node, attributes = {}, values = {}, key = 'root', isRoot = false) {
+  if (node.visibility && !matchesCondition(node.visibility, values)) return null;
   const tagBindKey =
     typeof node.tagBind === 'string' && node.tagBind.trim()
       ? node.tagBind.trim()
@@ -54,7 +57,7 @@ function renderLiveNode(node, attributes = {}, values = {}, key = 'root', isRoot
 
   const classes = [
     ...evaluateClassnames(rootAttrs?.classnames, values),
-    ...evaluateClassnames(attrs.classnames, values, node.classBind?.trim() || bindKey || null),
+    ...evaluateClassnames(attrs.classnames, values, node.classBind?.trim() || bindKey || null, { interpolateStatic: true }),
     ...evaluateClassnames(boundDef?.attrs?.classnames, values, bindKey || null),
   ];
 
@@ -95,7 +98,7 @@ function renderLiveNode(node, attributes = {}, values = {}, key = 'root', isRoot
   }
 
   const children = Array.isArray(node.children) ? node.children : [];
-  const text = typeof node.text === 'string' ? node.text : '';
+  const text = interpolateWithArgs(typeof node.text === 'string' ? node.text : '', values);
   const inner = [];
 
   if (bindKey) {
@@ -131,6 +134,8 @@ export function elementBuilderPreviewDecorator(Story, context) {
 
     channel.on(LIVE_PREVIEW_EVENT, handlePreview);
     channel.on(LIVE_PREVIEW_CLEAR_EVENT, handleClear);
+    // Request the current draft after an iframe reload, which can miss earlier events.
+    channel.emit(LIVE_PREVIEW_READY_EVENT, { storyId: context.id });
 
     return () => {
       channel.off(LIVE_PREVIEW_EVENT, handlePreview);

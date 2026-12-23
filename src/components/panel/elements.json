@@ -81,11 +81,15 @@
                   "href": "{{buttonLinkUrl}}",
                   "target": "{{buttonLinkTarget}}"
                 },
-                "text": "",
+                "text": "{{buttonLinkText}}",
                 "bind": "",
                 "children": []
               }
-            ]
+            ],
+            "visibility": {
+              "attr": "showButton",
+              "when": true
+            }
           }
         ]
       }

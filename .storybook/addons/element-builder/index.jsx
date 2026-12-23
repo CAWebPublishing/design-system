@@ -1,12 +1,14 @@
 // .storybook/addons/element-builder/index.jsx
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addons, types, useArgs, useStorybookApi } from 'storybook/manager-api';
+import { STORY_ARGS_UPDATED, STORY_PREPARED } from 'storybook/internal/core-events';
 import { guessDirFromTitle } from '../attribute-builder/formModel.js';
 import builderConfig from './builder.json';
-import { validateElementClassnames } from '../../utils/classnameRules.js';
+import { validateElementClassnames, validateVisibilityRule } from '../../utils/classnameRules.js';
 import {
   LIVE_PREVIEW_EVENT,
   LIVE_PREVIEW_CLEAR_EVENT,
+  LIVE_PREVIEW_READY_EVENT,
 } from './livePreviewDecorator.jsx';
 import {
   formStyle,
@@ -51,6 +53,7 @@ import {
   getClassRuleOperator,
   setClassRuleOperator,
   previewableElements,
+  resolvePreviewText,
   previewHtml,
   previewJsx,
 } from './treeModel.js';
@@ -64,6 +67,26 @@ const TREE_PANE_WIDTH = builderConfig.layout?.treeWidth ?? 240;
 const SELECTED_PANE_WIDTH = builderConfig.layout?.selectedWidth ?? 280;
 const COMMON_HTML_ATTRS = builderConfig.commonHtmlAttrs || [];
 const ATTRS_CLASSNAMES_DOCS = builderConfig.attrsClassnames || {};
+
+function observeStoryArgs(channel, api, storyId, onArgs) {
+  const handleUpdate = (event) => {
+    if (event.storyId === storyId) onArgs(event.args);
+  };
+  const handlePrepared = (event) => {
+    if (event.id === storyId) onArgs(event.args);
+  };
+  channel.on(STORY_ARGS_UPDATED, handleUpdate);
+  channel.on(STORY_PREPARED, handlePrepared);
+
+  // Subscribe before reading the current story so preparation and updates are not missed.
+  const story = api.getCurrentStoryData();
+  if (story?.id === storyId && story.type === 'story') onArgs(story.args || {});
+
+  return () => {
+    channel.off(STORY_ARGS_UPDATED, handleUpdate);
+    channel.off(STORY_PREPARED, handlePrepared);
+  };
+}
 
 function normalizeLoadedNodes(nodes = []) {
   return nodes.map((node) => ({
@@ -95,6 +118,8 @@ function normalizeLoadedNodes(nodes = []) {
 function sanitizeNodesForSave(nodes = [], attributeKeys = []) {
   const errors = [];
   const cleaned = nodes.map((node) => {
+    const visibilityError = validateVisibilityRule(node.visibility, attributeKeys);
+    if (visibilityError) errors.push(`<${node.tag}>: ${visibilityError}`);
     if (node.attrs?.classnames !== undefined) {
       const classnamesError = validateElementClassnames(node.attrs.classnames, node.classBind, node.bind, attributeKeys);
       if (classnamesError) {
@@ -198,10 +223,12 @@ function RuleValueInput({ value, onChange, label }) {
 
 function ElementBuilderPanel({ active }) {
   const api = useStorybookApi();
-  const [storyArgs, updateStoryArgs] = useArgs();
+  const [managerArgs, updateStoryArgs] = useArgs();
   const story = api.getCurrentStoryData();
   const storyId = story?.id || '';
   const storyTitle = story?.title || '';
+  const [observedArgs, setObservedArgs] = useState(null);
+  const storyArgs = observedArgs?.storyId === storyId ? observedArgs.args : managerArgs || {};
 
   const formRef = useRef(null);
   const [isWide, setIsWide] = useState(true);
@@ -219,6 +246,13 @@ function ElementBuilderPanel({ active }) {
     () => previewableElements(elements, Object.keys(attributesMap).filter((key) => key !== 'attrs')),
     [elements, attributesMap]
   );
+
+  useEffect(() => {
+    if (!storyId) return undefined;
+    return observeStoryArgs(addons.getChannel(), api, storyId, (args) => {
+      setObservedArgs({ storyId, args });
+    });
+  }, [api, storyId]);
 
   useEffect(() => {
     const el = formRef.current;
@@ -326,16 +360,24 @@ function ElementBuilderPanel({ active }) {
     if (!storyId) return;
     const channel = addons.getChannel();
 
-    if (active && livePreview && isDirty && elements.length > 0) {
-      channel.emit(LIVE_PREVIEW_EVENT, {
-        storyId,
-        elements: previewElements,
-        attributes: attributesMap,
-        args: storyArgs || {},
-      });
-    } else {
-      channel.emit(LIVE_PREVIEW_CLEAR_EVENT, { storyId });
-    }
+    const sendPreview = () => {
+      if (active && livePreview && isDirty && elements.length > 0) {
+        channel.emit(LIVE_PREVIEW_EVENT, {
+          storyId,
+          elements: previewElements,
+          attributes: attributesMap,
+          args: storyArgs || {},
+        });
+      } else {
+        channel.emit(LIVE_PREVIEW_CLEAR_EVENT, { storyId });
+      }
+    };
+    const handleReady = (payload) => {
+      if (payload?.storyId === storyId) sendPreview();
+    };
+    channel.on(LIVE_PREVIEW_READY_EVENT, handleReady);
+    sendPreview();
+    return () => channel.off(LIVE_PREVIEW_READY_EVENT, handleReady);
   }, [active, livePreview, isDirty, storyId, elements, previewElements, attributesMap, storyArgs]);
 
   useEffect(() => {
@@ -358,15 +400,12 @@ function ElementBuilderPanel({ active }) {
 
   const boundKey = selectedNode?.bind?.trim() || '';
   const boundArgValue = boundKey && storyArgs ? storyArgs[boundKey] : undefined;
-  const resolvedBoundText =
-    (typeof boundArgValue === 'string' || typeof boundArgValue === 'number'
-      ? String(boundArgValue)
-      : '') ||
-    selectedNode?.text ||
-    '';
+  const resolvedBoundText = selectedNode ? resolvePreviewText(selectedNode, storyArgs || {}) : '';
 
   const htmlAttrEntries = Object.entries(selectedNode?.htmlAttrs || {});
   const classEntries = selectedNode?.attrs?.classnames || [];
+  const visibility = selectedNode?.visibility;
+  const visibilityError = validateVisibilityRule(visibility, attrKeys);
 
   function selectNode(node) {
     setSelectedId(node.id);
@@ -560,6 +599,80 @@ function ElementBuilderPanel({ active }) {
           <fieldset style={sidePaneStyle(isWide, SELECTED_PANE_WIDTH)}>
             <legend style={legendStyle}>Selected Element</legend>
             <label style={fieldStyle}>
+              Visibility
+              <select
+                style={inputStyle}
+                value={visibility !== undefined ? 'conditional' : 'always'}
+                onChange={(e) => {
+                  if (e.target.value === 'conditional') {
+                    mutateSelected((node) => ({ ...node, visibility: { attr: '', when: '' } }));
+                  } else {
+                    mutateSelected((node) => {
+                      const { visibility: ignored, ...rest } = node;
+                      return rest;
+                    });
+                  }
+                }}
+              >
+                <option value="always">Always visible</option>
+                <option value="conditional">Conditional</option>
+              </select>
+            </label>
+            {visibility && typeof visibility === 'object' && !Array.isArray(visibility) && (
+              <div style={extraAttrItemStyle}>
+                <label style={fieldStyle}>
+                  Visibility attribute
+                  <select
+                    style={inputStyle}
+                    value={visibility.attr || ''}
+                    onChange={(e) => mutateSelected((node) => ({
+                      ...node,
+                      visibility: { ...node.visibility, attr: e.target.value },
+                    }))}
+                  >
+                    <option value="">Select an attribute</option>
+                    {visibility.attr && !attrKeys.includes(visibility.attr) && (
+                      <option value={visibility.attr}>{visibility.attr} (not in attributes)</option>
+                    )}
+                    {attrKeys.map((key) => <option key={key} value={key}>{key}</option>)}
+                  </select>
+                </label>
+                <label style={fieldStyle}>
+                  Visibility operator
+                  <select
+                    style={inputStyle}
+                    value={getClassRuleOperator(visibility)}
+                    onChange={(e) => {
+                      const operator = e.target.value;
+                      mutateSelected((node) => ({
+                        ...node,
+                        visibility: setClassRuleOperator(node.visibility, operator),
+                      }));
+                    }}
+                  >
+                    {!getClassRuleOperator(visibility) && <option value="" disabled>Select an operator</option>}
+                    <option value="when">Equal to</option>
+                    <option value="notWhen">Not equal to</option>
+                    {getClassRuleOperator(visibility) === 'both' && (
+                      <option value="both" disabled>Equal and not equal (existing rule)</option>
+                    )}
+                  </select>
+                </label>
+                {['when', 'notWhen'].filter((condition) => Object.hasOwn(visibility, condition)).map((condition) => (
+                  <RuleValueInput
+                    key={condition}
+                    value={visibility[condition]}
+                    label={condition === 'when' ? 'Visibility when equal to' : 'Visibility when not equal to'}
+                    onChange={(value) => mutateSelected((node) => ({
+                      ...node,
+                      visibility: { ...node.visibility, [condition]: value },
+                    }))}
+                  />
+                ))}
+              </div>
+            )}
+            {visibilityError && <small style={errorTextStyle}>{visibilityError} Not applied in preview.</small>}
+            <label style={fieldStyle}>
               Tag (fallback)
               <select
                 style={inputStyle}
@@ -734,7 +847,7 @@ function ElementBuilderPanel({ active }) {
                           <input
                             style={inputStyle}
                             value={typeof entry === 'string' ? entry : JSON.stringify(entry)}
-                            placeholder="class-name"
+                            placeholder="class-name or class-{{attrKey}}"
                             onChange={(e) => {
                               const value = e.target.value;
                               updateClassEntry(index, () => value);
@@ -829,7 +942,7 @@ function ElementBuilderPanel({ active }) {
                 onChange={(e) =>
                   mutateSelected((n) => ({ ...n, text: e.target.value }))
                 }
-                placeholder="Optional static text"
+                placeholder="Optional text or {{attrKey}}"
               />
             </label>
             <label style={fieldStyle}>

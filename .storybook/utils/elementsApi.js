@@ -3,8 +3,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   collectClassnameExpressions,
+  conditionExpression,
   validateElementClassnames,
+  validateVisibilityRule,
 } from './classnameRules.js';
+import { interpolatedTextExpression } from './interpolation.js';
 
 const ALLOWED_ROOTS = [
   path.resolve('src/components'),
@@ -167,6 +170,8 @@ export function validateNode(node, nodePath = 'root', attributeKeys) {
   if (node.classBind !== undefined && typeof node.classBind !== 'string') {
     return `${nodePath}.classBind must be a string.`;
   }
+  const visibilityError = validateVisibilityRule(node.visibility, attributeKeys);
+  if (visibilityError) return `${nodePath}.${visibilityError}`;
   if (node.attrs !== undefined) {
     if (!node.attrs || typeof node.attrs !== 'object' || Array.isArray(node.attrs)) {
       return `${nodePath}.attrs must be an object.`;
@@ -349,6 +354,10 @@ function renderNodeToJsx(
   tagBindings = []
 ) {
   const indent = '  '.repeat(depth);
+  if (node.visibility) {
+    const { visibility, ...unconditionalNode } = node;
+    return `${indent}{${conditionExpression(visibility)} && (\n${renderNodeToJsx(unconditionalNode, attributes, depth + 1, isRoot, tagBindings)}\n${indent})}`;
+  }
   const fallbackTag = node.tag.trim().toLowerCase();
   const tagBindKey =
     typeof node.tagBind === 'string' && node.tagBind.trim()
@@ -372,7 +381,7 @@ function renderNodeToJsx(
 
   const classExprs = [
     ...collectClassnameExpressions(rootAttrs?.classnames, null),
-    ...collectClassnameExpressions(attrs.classnames, node.classBind?.trim() || bindKey || null),
+    ...collectClassnameExpressions(attrs.classnames, node.classBind?.trim() || bindKey || null, { interpolateStatic: true }),
     ...collectClassnameExpressions(boundDef?.attrs?.classnames, bindKey || null),
   ];
 
@@ -422,24 +431,25 @@ function renderNodeToJsx(
 
   const children = Array.isArray(node.children) ? node.children : [];
   const text = typeof node.text === 'string' ? node.text : '';
+  const textExpression = interpolatedTextExpression(text);
 
   if (children.length === 0) {
     if (bindKey) {
       const content = text
-        ? `{values.${bindKey} || ${JSON.stringify(text)}}`
+        ? `{values.${bindKey} || ${textExpression ?? JSON.stringify(text)}}`
         : `{values.${bindKey} ?? ''}`;
       return `${indent}${openTag}${content}</${jsxTag}>`;
     }
-    return `${indent}${openTag}${escapeHtml(text)}</${jsxTag}>`;
+    return `${indent}${openTag}${textExpression ? `{${textExpression}}` : escapeHtml(text)}</${jsxTag}>`;
   }
 
   const lines = [`${indent}${openTag}`];
   if (bindKey) {
     lines.push(
-      `${indent}  ${text ? `{values.${bindKey} || ${JSON.stringify(text)}}` : `{values.${bindKey} ?? ''}`}`
+      `${indent}  ${text ? `{values.${bindKey} || ${textExpression ?? JSON.stringify(text)}}` : `{values.${bindKey} ?? ''}`}`
     );
   } else if (text.trim()) {
-    lines.push(`${indent}  ${escapeHtml(text)}`);
+    lines.push(`${indent}  ${textExpression ? `{${textExpression}}` : escapeHtml(text)}`);
   }
   for (const child of children) {
     lines.push(renderNodeToJsx(child, attributes, depth + 1, false, tagBindings));
@@ -452,7 +462,7 @@ export function renderElementsToJsx(slug, elements, attributes = {}) {
   const componentName = toPascalCase(slug) || 'Component';
   const tagBindings = [];
   const body =
-    elements.length === 1
+    elements.length === 1 && !elements[0].visibility
       ? renderNodeToJsx(elements[0], attributes, 2, true, tagBindings)
       : [
           '    <>',

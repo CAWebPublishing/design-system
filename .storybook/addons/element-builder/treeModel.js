@@ -1,5 +1,8 @@
 // .storybook/addons/element-builder/treeModel.js
-import { collectClassnameExpressions, evaluateClassnames, validateElementClassnames } from '../../utils/classnameRules.js';
+import { collectClassnameExpressions, conditionExpression, evaluateClassnames, matchesCondition, validateElementClassnames, validateVisibilityRule } from '../../utils/classnameRules.js';
+import { INTERPOLATION_RE, interpolateWithArgs, interpolatedTextExpression } from '../../utils/interpolation.js';
+
+export { interpolateWithArgs, interpolatedTextExpression } from '../../utils/interpolation.js';
 
 export const RESERVED_HTML_ATTRS = new Set([
   'class',
@@ -46,7 +49,6 @@ const REACT_ATTR_MAP = {
 };
 
 const VALID_ATTR_NAME_RE = /^[a-zA-Z_:][a-zA-Z0-9_.:-]*$/;
-const INTERPOLATION_RE = /\{\{\s*([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\}\}/g;
 const SINGLE_INTERPOLATION_RE = /^\{\{\s*([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\}\}$/;
 
 export function getClassRuleOperator(rule) {
@@ -66,8 +68,10 @@ export function setClassRuleOperator(rule, operator) {
 export function previewableElements(nodes, attributeKeys) {
   return nodes.map((node) => {
     const classnames = node.attrs?.classnames;
+    const { visibility, ...rest } = node;
     return {
-      ...node,
+      ...rest,
+      ...(!validateVisibilityRule(visibility, attributeKeys) && visibility !== undefined ? { visibility } : {}),
       attrs: {
         ...node.attrs,
         classnames: Array.isArray(classnames)
@@ -237,13 +241,6 @@ function toReactAttrName(name) {
   return REACT_ATTR_MAP[lower] || name.trim();
 }
 
-function interpolateWithArgs(rawVal, args = {}) {
-  const str = String(rawVal ?? '');
-  return str.replace(INTERPOLATION_RE, (_, key) =>
-    args && args[key] !== undefined && args[key] !== null ? String(args[key]) : ''
-  );
-}
-
 function formatPreviewHtmlAttr(rawName, rawVal, args = {}) {
   const name = rawName.trim();
   const lower = name.toLowerCase();
@@ -302,8 +299,8 @@ function formatPreviewJsxHtmlAttr(rawName, rawVal) {
   return `${jsxName}=${JSON.stringify(strVal)}`;
 }
 
-function resolvePreviewText(node, args = {}) {
-  const staticText = typeof node.text === 'string' ? node.text : '';
+export function resolvePreviewText(node, args = {}) {
+  const staticText = interpolateWithArgs(typeof node.text === 'string' ? node.text : '', args);
   const bindKey = typeof node.bind === 'string' ? node.bind.trim() : '';
   if (!bindKey || !args || typeof args !== 'object') {
     return staticText;
@@ -322,6 +319,7 @@ export function previewHtml(nodes, args = {}, depth = 0, attributes = {}, isRoot
 
   return nodes
     .map((node, index) => {
+      if (node.visibility && !matchesCondition(node.visibility, safeArgs)) return '';
       const indent = '  '.repeat(safeDepth);
       const tagBindKey = typeof node.tagBind === 'string' ? node.tagBind.trim() : '';
       const resolvedTag = resolveTagName(
@@ -334,7 +332,7 @@ export function previewHtml(nodes, args = {}, depth = 0, attributes = {}, isRoot
       const root = isRoot && index === 0;
       const classes = [
         ...evaluateClassnames(root ? attributes.attrs?.classnames : null, safeArgs),
-        ...evaluateClassnames(attrs.classnames, safeArgs, node.classBind?.trim() || bindKey || null),
+        ...evaluateClassnames(attrs.classnames, safeArgs, node.classBind?.trim() || bindKey || null, { interpolateStatic: true }),
         ...evaluateClassnames(attributes[bindKey]?.attrs?.classnames, safeArgs, bindKey || null),
       ];
       if (root) {
@@ -345,7 +343,14 @@ export function previewHtml(nodes, args = {}, depth = 0, attributes = {}, isRoot
         }
         if (safeArgs.className) classes.push(safeArgs.className);
       }
-      if (classes.length > 0) parts.push(`class="${classes.join(' ')}"`);
+      if (classes.length > 0) {
+        const classValue = classes.join(' ')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+        parts.push(`class="${classValue}"`);
+      }
       if (attrs.id) parts.push(`id="${attrs.id}"`);
       if (attrs.style && Object.keys(attrs.style).length > 0) {
         const inline = Object.entries(attrs.style)
@@ -369,10 +374,12 @@ export function previewHtml(nodes, args = {}, depth = 0, attributes = {}, isRoot
       }
       const lines = [`${indent}${open}`];
       if (resolvedText.trim()) lines.push(`${indent}  ${resolvedText}`);
-      lines.push(previewHtml(children, safeArgs, safeDepth + 1, attributes, false));
+      const childHtml = previewHtml(children, safeArgs, safeDepth + 1, attributes, false);
+      if (childHtml) lines.push(childHtml);
       lines.push(`${indent}</${resolvedTag}>`);
       return lines.join('\n');
     })
+    .filter(Boolean)
     .join('\n');
 }
 
@@ -384,6 +391,11 @@ function previewNodeJsx(
   tagBindings = []
 ) {
   const indent = '  '.repeat(depth);
+  if (node.visibility) {
+    // A JSX expression must enclose the entire subtree, not just its opening tag.
+    const { visibility, ...unconditionalNode } = node;
+    return `${indent}{${conditionExpression(visibility)} && (\n${previewNodeJsx(unconditionalNode, attributes, depth + 1, isRoot, tagBindings)}\n${indent})}`;
+  }
   const fallbackTag = (node.tag || 'div').trim().toLowerCase();
   const tagBindKey =
     typeof node.tagBind === 'string' && node.tagBind.trim()
@@ -407,7 +419,7 @@ function previewNodeJsx(
 
   const classExprs = [
     ...collectClassnameExpressions(rootAttrs?.classnames, null),
-    ...collectClassnameExpressions(attrs.classnames, node.classBind?.trim() || bindKey || null),
+    ...collectClassnameExpressions(attrs.classnames, node.classBind?.trim() || bindKey || null, { interpolateStatic: true }),
     ...collectClassnameExpressions(boundDef?.attrs?.classnames, bindKey || null),
   ];
 
@@ -454,24 +466,25 @@ function previewNodeJsx(
 
   const children = Array.isArray(node.children) ? node.children : [];
   const text = typeof node.text === 'string' ? node.text : '';
+  const textExpression = interpolatedTextExpression(text);
 
   if (children.length === 0) {
     if (bindKey) {
       const content = text
-        ? `{values.${bindKey} || ${JSON.stringify(text)}}`
+        ? `{values.${bindKey} || ${textExpression ?? JSON.stringify(text)}}`
         : `{values.${bindKey} ?? ''}`;
       return `${indent}${openTag}${content}</${jsxTag}>`;
     }
-    return `${indent}${openTag}${text}</${jsxTag}>`;
+    return `${indent}${openTag}${textExpression ? `{${textExpression}}` : text}</${jsxTag}>`;
   }
 
   const lines = [`${indent}${openTag}`];
   if (bindKey) {
     lines.push(
-      `${indent}  ${text ? `{values.${bindKey} || ${JSON.stringify(text)}}` : `{values.${bindKey} ?? ''}`}`
+      `${indent}  ${text ? `{values.${bindKey} || ${textExpression ?? JSON.stringify(text)}}` : `{values.${bindKey} ?? ''}`}`
     );
   } else if (text.trim()) {
-    lines.push(`${indent}  ${text}`);
+    lines.push(`${indent}  ${textExpression ? `{${textExpression}}` : text}`);
   }
   for (const child of children) {
     lines.push(previewNodeJsx(child, attributes, depth + 1, false, tagBindings));
@@ -484,7 +497,7 @@ export function previewJsx(slug, nodes, attributes = {}, args = {}) {
   const componentName = toPascalCase(slug) || 'Component';
   const tagBindings = [];
   const body =
-    nodes.length === 1
+    nodes.length === 1 && !nodes[0].visibility
       ? previewNodeJsx(nodes[0], attributes, 2, true, tagBindings)
       : [
           '    <>',
@@ -507,7 +520,14 @@ export function previewJsx(slug, nodes, attributes = {}, args = {}) {
             ? [...v.matchAll(INTERPOLATION_RE)].map((m) => m[1])
             : []
         );
-        return [row.node.bind?.trim(), row.node.tagBind?.trim(), ...htmlAttrKeys];
+        const textKeys = typeof row.node.text === 'string'
+          ? [...row.node.text.matchAll(INTERPOLATION_RE)].map((m) => m[1])
+          : [];
+        const classnames = row.node.attrs?.classnames;
+        const classKeys = (Array.isArray(classnames) ? classnames : [classnames]).flatMap((rule) =>
+          typeof rule === 'string' ? [...rule.matchAll(INTERPOLATION_RE)].map((m) => m[1]) : []
+        );
+        return [row.node.bind?.trim(), row.node.tagBind?.trim(), row.node.visibility?.attr, ...htmlAttrKeys, ...textKeys, ...classKeys];
       })
       .filter(Boolean)
   );

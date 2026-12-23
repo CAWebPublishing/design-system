@@ -80,18 +80,21 @@ Array of `{ value, label }` entries populating the **Tag (fallback)** `<select>`
 
 - `tag` — Fallback HTML tag string selected from `tags`.
 - `tagBind` — Attribute key for dynamic heading or wrapper tags, synced two-way with Controls via `useArgs()` and stored in `elements.json` without emitting a `data-tag-bind` attribute.
+- `visibility` — Optional `{ "attr": "showButton", "when": true }` condition controlling whether the element and its children render. Use `notWhen` for inequality; comparisons use the same typed values as conditional classes.
 - `attrs` — Element-level `classnames` can contain static strings and conditional rule objects; `id` is a string and `style` is a plain object converted to kebab-case inline CSS in `.html`.
 - `classBind` — Default attribute key for element-level conditional classnames without their own `attr`. When unset, those rules use the content binding.
 - `htmlAttrs` — Extra non-reserved attributes supporting `{{attrKey}}` interpolation.
 - `bind` — Attribute key for dynamic inner content, synced two-way with Controls via `useArgs()` and stored in `elements.json` without emitting a `data-bind` attribute.
-- `text` — Fallback inner text when unbound or empty.
+- `text` — Inner text, or fallback when the bound value is empty. Supports `{{attrKey}}` interpolation from Controls; generated static HTML retains the tokens.
 - `children` — Nested child element nodes.
 
 When generating `<slug>.jsx` and rendering live preview, root-level and per-attribute `attrs.classnames` from `attributes.json` merge onto the root or bound element alongside `values.className`. Conditional rules are evaluated against their controlling attribute; all matching rules apply. See `schemas/README.md` for the format.
 
+The output preview follows the current story's Controls values, including when both panels are open in Split View.
+
 ## Conditional classnames
 
-Select the element, expand **attrs.classnames**, and use **Add Class**. Choose **Static** for a plain class or **Conditional** to select an attribute, an equal-to or not-equal-to operator, and a class name. Conditional class names can include `{{value}}` to insert the attribute value. Condition values can be text, numbers, or booleans. Each conditional class can use a different attribute. Existing rules containing both conditions remain intact until an individual operator is selected.
+Select the element, expand **attrs.classnames**, and use **Add Class**. Choose **Static** for a class that can include `{{attrKey}}` placeholders, or **Conditional** to select an attribute, an equal-to or not-equal-to operator, and a class name. Static placeholders use current Controls values in previews and generated JSX; missing or null values become empty strings. Saved static HTML retains the placeholders. Conditional class names can include `{{value}}` to insert the attribute value. Condition values can be text, numbers, or booleans. Each conditional class can use a different attribute. Existing rules containing both conditions remain intact until an individual operator is selected.
 
 For example, add the static class `card`, then two conditional classes bound to `layout`: one with **When equal to** `custom` and class `card-default`, and another with **When not equal to** `custom` and class `card-{{value}}`. They are stored as:
 
@@ -103,7 +106,11 @@ For example, add the static class `card`, then two conditional classes bound to 
 ]
 ```
 
-With `layout` set to `custom`, this produces `card card-default`; with `layout` set to `standout`, it produces `card card-standout`. Existing `template` rules remain supported. Existing rules without their own `attr` continue using `classBind`, or the content binding when `classBind` is unset. Incomplete or invalid entries are excluded from previews and prevent saving. The live preview and JSX use current control values; saved static HTML includes only static classes.
+With `layout` set to `custom`, this produces `card card-default`; with `layout` set to `standout`, it produces `card card-standout`. Existing `template` rules remain supported. Existing rules without their own `attr` continue using `classBind`, or the content binding when `classBind` is unset. Incomplete or invalid entries are excluded from previews and prevent saving. The live preview and JSX use current control values; saved static HTML includes only static class entries.
+
+## Conditional element visibility
+
+Select an element and set **Visibility** to **Conditional**, then choose an attribute, operator, and typed value. The element and its descendants render only when the condition matches; missing or null values do not match. Invalid rules are not applied in previews and prevent saving. The live preview, HTML preview, and generated JSX evaluate the rule. Saved static HTML retains the element because it has no runtime controls.
 
 ## Common Customization Recipes
 

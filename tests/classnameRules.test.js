@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import test from 'node:test';
-import { collectClassnameExpressions, evaluateClassnames, validateClassnames } from './classnameRules.js';
-import { renderElementsToJsx, renderNodeToHtml, validateNode } from './elementsApi.js';
-import { getClassRuleOperator, setClassRuleOperator, previewableElements, previewHtml, previewJsx } from '../addons/element-builder/treeModel.js';
-import { buildModuleClassnamesJs, buildPhpClassnameSnippets } from '../../scripts/divi/jsx-helpers.js';
+import { collectClassnameExpressions, evaluateClassnames, matchesCondition, validateClassnames } from '../.storybook/utils/classnameRules.js';
+import { renderElementsToJsx, renderNodeToHtml, validateNode } from '../.storybook/utils/elementsApi.js';
+import { getClassRuleOperator, setClassRuleOperator, interpolateWithArgs, interpolatedTextExpression, previewableElements, previewHtml, previewJsx } from '../.storybook/addons/element-builder/treeModel.js';
+import { buildModuleClassnamesJs, buildPhpClassnameSnippets } from '../scripts/divi/jsx-helpers.js';
 
 const layoutRules = [
   { notWhen: 'custom', template: 'card-{{value}}' },
@@ -100,6 +100,186 @@ test('element output omits binding markers while keeping content and tag binding
   assert.equal(node.tagBind, 'headingLevel');
 });
 
+test('element inner text interpolates control values in previews and generated JSX', () => {
+  const text = 'Hello {{name}}, {{name}}: {{count}} / {{missing}} ` ${literal} \\';
+  const values = { name: 'Ada', count: 0, missing: null };
+  const expected = 'Hello Ada, Ada: 0 /  ` ${literal} \\';
+  const node = { tag: 'p', text, attrs: { classnames: [] }, children: [] };
+  const expression = interpolatedTextExpression(text);
+
+  assert.equal(Function('values', `return ${expression};`)(values), expected);
+  assert.equal(previewHtml([node], values), `<p>${expected}</p>`);
+  assert.match(renderNodeToHtml(node), /\{\{name\}\}/);
+  for (const jsx of [previewJsx('example', [node], {}, values), renderElementsToJsx('example', [node])]) {
+    assert.ok(jsx.includes(`{${expression}}`));
+  }
+  assert.match(previewJsx('example', [node], {}, values), /"name":"Ada"/);
+  assert.match(previewJsx('example', [node], {}, values), /"count":0/);
+});
+
+test('interpolated inner text remains a fallback for bound content and works with children', () => {
+  const node = {
+    tag: 'div',
+    bind: 'title',
+    text: 'Hello {{name}}',
+    attrs: { classnames: [] },
+    children: [{ tag: 'span', text: '{{count}}', attrs: { classnames: [] }, children: [] }],
+  };
+  const expression = interpolatedTextExpression(node.text);
+  assert.match(previewHtml([node], { title: '', name: 'Ada', count: false }), /Hello Ada[\s\S]*<span>false<\/span>/);
+  assert.match(previewHtml([node], { title: 'Welcome', name: 'Ada' }), />\n  Welcome/);
+  for (const jsx of [previewJsx('example', [node]), renderElementsToJsx('example', [node])]) {
+    assert.ok(jsx.includes(`{values.title || ${expression}}`));
+    assert.ok(jsx.includes(`{${interpolatedTextExpression('{{count}}')}}`));
+  }
+});
+
+test('generated JSX renders interpolated text and bound fallbacks', async () => {
+  const { transformAsync } = await import('@babel/core');
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const node = {
+    tag: 'div',
+    bind: 'title',
+    text: 'Hello "{{name}}" ` ${literal} \\ {{missing}}',
+    attrs: { classnames: [] },
+    children: [{ tag: 'span', text: '{{count}}', attrs: { classnames: [] }, children: [] }],
+  };
+  const values = { title: '', name: '<Ada>', count: false };
+
+  for (const jsx of [previewJsx('example', [node]), renderElementsToJsx('example', [node])]) {
+    const source = jsx
+      .replace(/^import .*;\n/gm, '')
+      .replace('export default function', 'function');
+    const result = await transformAsync(source, {
+      babelrc: false,
+      configFile: false,
+      presets: [['@babel/preset-react', { runtime: 'classic' }]],
+    });
+    const Component = Function('React', 'defaultAttributes', `${result.code}\nreturn Example;`)(React, {});
+    const render = (props) => renderToStaticMarkup(React.createElement(Component, props));
+    assert.ok(render(values).includes('Hello &quot;&lt;Ada&gt;&quot; ` ${literal} \\ <span>false</span>'));
+    assert.ok(render({ ...values, title: 'Welcome' }).includes('Welcome<span>false</span>'));
+  }
+});
+
+test('element visibility validates rules and omits unmatched subtrees from HTML previews', () => {
+  const child = {
+    tag: 'span', text: 'Child', attrs: { classnames: [] }, children: [],
+    visibility: { attr: 'count', notWhen: 0 },
+  };
+  const node = {
+    tag: 'div', text: 'Parent', attrs: { classnames: [] }, children: [child],
+    visibility: { attr: 'show', when: true },
+  };
+  const keys = ['show', 'count'];
+  assert.equal(validateNode(node, 'root', keys), null);
+  assert.equal(previewHtml([node], { show: false, count: 1 }), '');
+  assert.equal(previewHtml([node], { show: null, count: 1 }), '');
+  assert.equal(previewHtml([node], { show: true, count: 0 }), '<div>\n  Parent\n</div>');
+  assert.equal(previewHtml([node], { show: true }), '<div>\n  Parent\n</div>');
+  assert.match(previewHtml([node], { show: true, count: 1 }), /<span>Child<\/span>/);
+  assert.match(renderNodeToHtml(node), /<span>Child<\/span>/);
+  const falseCondition = { ...node, children: [], visibility: { attr: 'show', when: false } };
+  assert.equal(previewHtml([falseCondition], { show: false }), '<div>Parent</div>');
+  assert.equal(previewHtml([falseCondition], { show: 0 }), '');
+
+  for (const visibility of [
+    { attr: '', when: true },
+    { attr: 'unknown', when: true },
+    { attr: 'show' },
+    { attr: 'show', when: NaN },
+    { attr: 'show', when: true, extra: true },
+    null,
+  ]) {
+    const invalid = { ...node, visibility };
+    assert.match(validateNode(invalid, 'root', keys), /visibility/i);
+    const [preview] = previewableElements([invalid], keys);
+    assert.equal(preview.visibility, undefined);
+    assert.match(previewHtml([preview], { count: 1 }), /Parent/);
+  }
+});
+
+test('generated JSX evaluates root and nested element visibility', async () => {
+  const { transformAsync } = await import('@babel/core');
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const node = {
+    tag: 'div', text: '', attrs: { classnames: [] },
+    visibility: { attr: 'show', when: true },
+    children: [{
+      tag: 'span', text: '{{label}}', attrs: { classnames: [] }, children: [],
+      visibility: { attr: 'count', notWhen: 0 },
+    }],
+  };
+
+  for (const nodes of [[node], [{ tag: 'hr', attrs: { classnames: [] }, children: [] }, node]]) {
+    for (const jsx of [previewJsx('example', nodes), renderElementsToJsx('example', nodes)]) {
+      const source = jsx.replace(/^import .*;\n/gm, '').replace('export default function', 'function');
+      const result = await transformAsync(source, {
+        babelrc: false,
+        configFile: false,
+        presets: [['@babel/preset-react', { runtime: 'classic' }]],
+      });
+      const Component = Function('React', 'defaultAttributes', `${result.code}\nreturn Example;`)(React, {});
+      const render = (props) => renderToStaticMarkup(React.createElement(Component, props));
+      assert.doesNotMatch(render({ show: false, count: 2, label: 'Visible' }), /<div|Visible/);
+      assert.doesNotMatch(render({ show: true, count: 0, label: 'Visible' }), /<span|Visible/);
+      assert.doesNotMatch(render({ show: true, count: null, label: 'Visible' }), /<span|Visible/);
+      assert.match(render({ show: true, count: 2, label: 'Visible' }), /<span>Visible<\/span>/);
+    }
+  }
+});
+
+test('live preview requests the draft on iframe mount and renders its visibility and text', async () => {
+  const { transformAsync } = await import('@babel/core');
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const source = fs.readFileSync(new URL('../.storybook/addons/element-builder/livePreviewDecorator.jsx', import.meta.url), 'utf8')
+    .replace(/^import .*;\n/gm, '')
+    .replace(/^export /gm, '');
+  const result = await transformAsync(source, {
+    babelrc: false,
+    configFile: false,
+    presets: [['@babel/preset-react', { runtime: 'classic' }]],
+  });
+  const handlers = new Map();
+  const channel = {
+    on(event, handler) {
+      if (!handlers.has(event)) handlers.set(event, new Set());
+      handlers.get(event).add(handler);
+    },
+    off(event, handler) { handlers.get(event)?.delete(handler); },
+    emit(event, payload) { handlers.get(event)?.forEach((handler) => handler(payload)); },
+  };
+  const node = {
+    tag: 'div', visibility: { attr: 'show', when: true },
+    text: 'Hello {{name}}', attrs: { classnames: ['name-{{name}}'] }, children: [],
+  };
+  let state = null;
+  let cleanup;
+  const useState = () => [state, (value) => { state = value; }];
+  const useEffect = (effect) => { if (!cleanup) cleanup = effect(); };
+  channel.on('caweb/element-builder/preview-ready', ({ storyId }) => {
+    channel.emit('caweb/element-builder/preview', {
+      storyId, elements: [node], args: { show: true, name: 'Ada' },
+    });
+  });
+  const decorator = Function(
+    'React', 'addons', 'useEffect', 'useState', 'evaluateClassnames', 'matchesCondition', 'interpolateWithArgs',
+    `${result.code}\nreturn elementBuilderPreviewDecorator;`
+  )(React, { getChannel: () => channel }, useEffect, useState, evaluateClassnames, matchesCondition, interpolateWithArgs);
+  const context = { id: 'example', args: {} };
+  const render = () => renderToStaticMarkup(decorator(() => null, context));
+  render();
+  assert.equal(render(), '<div class="name-Ada">Hello Ada</div>');
+  channel.emit('caweb/element-builder/preview', {
+    storyId: 'example', elements: [node], args: { show: false, name: 'Ada' },
+  });
+  assert.equal(render(), '');
+  cleanup();
+});
+
 test('element class rules use their selected attribute in previews and generated JSX', () => {
   const rules = [
     'card',
@@ -115,6 +295,45 @@ test('element class rules use their selected attribute in previews and generated
       const classes = Function('values', `return [${expressions}].filter(Boolean).join(' ');`)(values);
       assert.equal(classes, `card ${expected}`);
     }
+  }
+});
+
+test('static element classes interpolate Controls without changing conditional or attribute classes', async () => {
+  const { transformAsync } = await import('@babel/core');
+  const React = await import('react');
+  const { renderToStaticMarkup } = await import('react-dom/server');
+  const node = {
+    tag: 'div',
+    attrs: { classnames: [
+      'card',
+      'style-{{layout}}-{{count}}-{{enabled}}',
+      '{{missing}}',
+      'literal-`-${expression}-\\-{{layout}}',
+      { attr: 'layout', when: 'wide', class: 'condition-{{value}}-{{enabled}}' },
+    ] },
+    children: [],
+  };
+  const definitions = { attrs: { classnames: ['root-{{layout}}'] } };
+  const values = { layout: 'wide', count: 0, enabled: false, missing: null };
+  const expected = 'root-{{layout}} card style-wide-0-false literal-`-${expression}-\\-wide condition-wide-{{enabled}}';
+  assert.equal(previewHtml([node], values, 0, definitions), `<div class="${expected}"></div>`);
+  assert.match(renderNodeToHtml(node), /style-\{\{layout\}\}-\{\{count\}\}/);
+  const escapedNode = { tag: 'div', attrs: { classnames: ['value-{{value}}', '{{absent}}'] }, children: [] };
+  assert.equal(previewHtml([escapedNode], { value: '"&<>' }), '<div class="value-&quot;&amp;&lt;&gt;"></div>');
+
+  const preview = previewJsx('example', [node], definitions, values);
+  assert.match(preview, /"layout":"wide"/);
+  assert.match(preview, /"count":0/);
+  assert.match(preview, /"enabled":false/);
+  for (const jsx of [preview, renderElementsToJsx('example', [node], definitions)]) {
+    const source = jsx.replace(/^import .*;\n/gm, '').replace('export default function', 'function');
+    const result = await transformAsync(source, {
+      babelrc: false,
+      configFile: false,
+      presets: [['@babel/preset-react', { runtime: 'classic' }]],
+    });
+    const Component = Function('React', 'defaultAttributes', `${result.code}\nreturn Example;`)(React, {});
+    assert.equal(renderToStaticMarkup(React.createElement(Component, values)), `<div class="${expected}"></div>`);
   }
 });
 
@@ -159,8 +378,8 @@ test('incomplete class entries are excluded from previews but remain invalid for
 });
 
 test('builder preserves mixed class rules when editing root and attribute definitions', async () => {
-  const source = fs.readFileSync(new URL('../addons/attribute-builder/formModel.js', import.meta.url), 'utf8');
-  const config = fs.readFileSync(new URL('../addons/attribute-builder/builder.json', import.meta.url), 'utf8');
+  const source = fs.readFileSync(new URL('../.storybook/addons/attribute-builder/formModel.js', import.meta.url), 'utf8');
+  const config = fs.readFileSync(new URL('../.storybook/addons/attribute-builder/builder.json', import.meta.url), 'utf8');
   const moduleSource = source.replace("import builderConfig from './builder.json';", `const builderConfig = ${config};`);
   const model = await import(`data:text/javascript,${encodeURIComponent(moduleSource)}`);
   const rootForm = model.rootAttrsToForm(attributes.attrs, 'Card');

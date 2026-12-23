@@ -48,7 +48,7 @@
       "d4": "show_button"
     }
   },
-  "buttonText": {
+  "buttonLinkText": {
     "label": "Button Text",
     "type": "string",
     "priority": 4,
