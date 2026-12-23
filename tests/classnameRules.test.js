@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import test from 'node:test';
 import { collectClassnameExpressions, evaluateClassnames, matchesCondition, validateClassnames } from '../.storybook/utils/classnameRules.js';
 import { renderElementsToJsx, renderNodeToHtml, validateNode } from '../.storybook/utils/elementsApi.js';
-import { getClassRuleOperator, setClassRuleOperator, interpolateWithArgs, interpolatedTextExpression, previewableElements, previewHtml, previewJsx } from '../.storybook/addons/element-builder/treeModel.js';
+import { getClassRuleOperator, setClassRuleOperator, interpolateWithArgs, interpolatedTextExpression, previewableElements, previewHtml, previewJsx, resolveLiveHtmlAttrs } from '../.storybook/addons/element-builder/treeModel.js';
 import { buildModuleClassnamesJs, buildPhpClassnameSnippets } from '../scripts/divi/jsx-helpers.js';
 
 const layoutRules = [
@@ -258,7 +258,7 @@ test('live preview requests the draft on iframe mount and renders its visibility
   };
   let state = null;
   let cleanup;
-  const useState = () => [state, (value) => { state = value; }];
+  const useState = () => [state, (value) => { state = typeof value === 'function' ? value(state) : value; }];
   const useEffect = (effect) => { if (!cleanup) cleanup = effect(); };
   channel.on('caweb/element-builder/preview-ready', ({ storyId }) => {
     channel.emit('caweb/element-builder/preview', {
@@ -266,9 +266,9 @@ test('live preview requests the draft on iframe mount and renders its visibility
     });
   });
   const decorator = Function(
-    'React', 'addons', 'useEffect', 'useState', 'evaluateClassnames', 'matchesCondition', 'interpolateWithArgs',
+    'React', 'addons', 'useEffect', 'useState', 'evaluateClassnames', 'matchesCondition', 'interpolateWithArgs', 'resolveLiveHtmlAttrs',
     `${result.code}\nreturn elementBuilderPreviewDecorator;`
-  )(React, { getChannel: () => channel }, useEffect, useState, evaluateClassnames, matchesCondition, interpolateWithArgs);
+  )(React, { getChannel: () => channel }, useEffect, useState, evaluateClassnames, matchesCondition, interpolateWithArgs, resolveLiveHtmlAttrs);
   const context = { id: 'example', args: {} };
   const render = () => renderToStaticMarkup(decorator(() => null, context));
   render();
@@ -277,7 +277,39 @@ test('live preview requests the draft on iframe mount and renders its visibility
     storyId: 'example', elements: [node], args: { show: false, name: 'Ada' },
   });
   assert.equal(render(), '');
+  const withChild = {
+    ...node,
+    children: [{ tag: 'a', text: 'New element', htmlAttrs: { href: '/{{name}}', 'aria-label': 'New {{name}}' }, children: [] }],
+  };
+  channel.emit('caweb/element-builder/preview', {
+    storyId: 'example', ownerId: 'editing-builder', elements: [withChild], args: { show: true, name: 'Ada' },
+  });
+  assert.equal(render(), '<div class="name-Ada">Hello Ada<a href="/Ada" aria-label="New Ada">New element</a></div>');
+  channel.emit('caweb/element-builder/preview-clear', { storyId: 'example', ownerId: 'other-builder' });
+  assert.equal(render(), '<div class="name-Ada">Hello Ada<a href="/Ada" aria-label="New Ada">New element</a></div>');
+  channel.emit('caweb/element-builder/preview-clear', { storyId: 'example', ownerId: 'editing-builder' });
+  assert.equal(render(), '');
   cleanup();
+});
+
+test('live HTML attributes match JSX binding and boolean semantics', () => {
+  const attrs = {
+    tabindex: '0',
+    disabled: '{{disabled}}',
+    readonly: 'false',
+    required: '',
+    href: '/{{path}}',
+    class: 'reserved',
+    'bad name': 'invalid',
+  };
+  assert.deepEqual(resolveLiveHtmlAttrs(attrs, { disabled: false, path: 'example' }), {
+    tabIndex: '0',
+    disabled: false,
+    readOnly: false,
+    required: true,
+    href: '/example',
+  });
+  assert.equal(resolveLiveHtmlAttrs(attrs, { disabled: true }).disabled, true);
 });
 
 test('element class rules use their selected attribute in previews and generated JSX', () => {

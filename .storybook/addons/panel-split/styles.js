@@ -107,13 +107,6 @@ export const rightPaneStyle = {
   overflow: 'auto',
 };
 
-export const popoutBodyStyle = {
-  flex: '1 1 auto',
-  minHeight: 0,
-  minWidth: 0,
-  overflow: 'auto',
-};
-
 export const popoutNoticeStyle = {
   display: 'flex',
   alignItems: 'center',

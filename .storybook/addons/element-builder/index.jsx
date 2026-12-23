@@ -67,6 +67,7 @@ const TREE_PANE_WIDTH = builderConfig.layout?.treeWidth ?? 240;
 const SELECTED_PANE_WIDTH = builderConfig.layout?.selectedWidth ?? 280;
 const COMMON_HTML_ATTRS = builderConfig.commonHtmlAttrs || [];
 const ATTRS_CLASSNAMES_DOCS = builderConfig.attrsClassnames || {};
+const livePreviewOwners = new Map();
 
 function observeStoryArgs(channel, api, storyId, onArgs) {
   const handleUpdate = (event) => {
@@ -86,6 +87,39 @@ function observeStoryArgs(channel, api, storyId, onArgs) {
     channel.off(STORY_ARGS_UPDATED, handleUpdate);
     channel.off(STORY_PREPARED, handlePrepared);
   };
+}
+
+function clearLivePreview(channel, storyId, owner) {
+  if (livePreviewOwners.get(storyId) === owner.id) {
+    livePreviewOwners.delete(storyId);
+  }
+  if (owner.storyId !== storyId) return;
+  channel.emit(LIVE_PREVIEW_CLEAR_EVENT, { storyId, ownerId: owner.id });
+  owner.storyId = null;
+}
+
+function observeLivePreview(channel, storyId, owner, preview) {
+  const sendPreview = () => {
+    const enabled = preview.active && preview.livePreview && preview.isDirty && preview.elements.length > 0;
+    if (enabled && livePreviewOwners.get(storyId) === owner.id) {
+      owner.storyId = storyId;
+      channel.emit(LIVE_PREVIEW_EVENT, {
+        storyId,
+        ownerId: owner.id,
+        elements: preview.elements,
+        attributes: preview.attributes,
+        args: preview.args,
+      });
+    } else if (!enabled) {
+      clearLivePreview(channel, storyId, owner);
+    }
+  };
+  const handleReady = (payload) => {
+    if (payload?.storyId === storyId) sendPreview();
+  };
+  channel.on(LIVE_PREVIEW_READY_EVENT, handleReady);
+  sendPreview();
+  return () => channel.off(LIVE_PREVIEW_READY_EVENT, handleReady);
 }
 
 function normalizeLoadedNodes(nodes = []) {
@@ -231,6 +265,10 @@ function ElementBuilderPanel({ active }) {
   const storyArgs = observedArgs?.storyId === storyId ? observedArgs.args : managerArgs || {};
 
   const formRef = useRef(null);
+  const previewOwnerRef = useRef(null);
+  if (!previewOwnerRef.current) {
+    previewOwnerRef.current = { id: makeNodeId(), storyId: null };
+  }
   const [isWide, setIsWide] = useState(true);
   const [componentDir, setComponentDir] = useState(() => guessDirFromTitle(storyTitle));
   const [elements, setElements] = useState([]);
@@ -358,32 +396,20 @@ function ElementBuilderPanel({ active }) {
 
   useEffect(() => {
     if (!storyId) return;
-    const channel = addons.getChannel();
-
-    const sendPreview = () => {
-      if (active && livePreview && isDirty && elements.length > 0) {
-        channel.emit(LIVE_PREVIEW_EVENT, {
-          storyId,
-          elements: previewElements,
-          attributes: attributesMap,
-          args: storyArgs || {},
-        });
-      } else {
-        channel.emit(LIVE_PREVIEW_CLEAR_EVENT, { storyId });
-      }
-    };
-    const handleReady = (payload) => {
-      if (payload?.storyId === storyId) sendPreview();
-    };
-    channel.on(LIVE_PREVIEW_READY_EVENT, handleReady);
-    sendPreview();
-    return () => channel.off(LIVE_PREVIEW_READY_EVENT, handleReady);
-  }, [active, livePreview, isDirty, storyId, elements, previewElements, attributesMap, storyArgs]);
+    return observeLivePreview(addons.getChannel(), storyId, previewOwnerRef.current, {
+      active,
+      livePreview,
+      isDirty,
+      elements: previewElements,
+      attributes: attributesMap,
+      args: storyArgs || {},
+    });
+  }, [active, livePreview, isDirty, storyId, previewElements, attributesMap, storyArgs]);
 
   useEffect(() => {
     return () => {
       if (storyId) {
-        addons.getChannel().emit(LIVE_PREVIEW_CLEAR_EVENT, { storyId });
+        clearLivePreview(addons.getChannel(), storyId, previewOwnerRef.current);
       }
     };
   }, [storyId]);
@@ -416,6 +442,9 @@ function ElementBuilderPanel({ active }) {
   }
 
   function updateElements(updater) {
+    if (storyId && active && livePreview) {
+      livePreviewOwners.set(storyId, previewOwnerRef.current.id);
+    }
     setIsDirty(true);
     setElements(updater);
   }
@@ -518,7 +547,12 @@ function ElementBuilderPanel({ active }) {
             <input
               type="checkbox"
               checked={livePreview}
-              onChange={(e) => setLivePreview(e.target.checked)}
+              onChange={(e) => {
+                if (e.target.checked && isDirty && storyId && active) {
+                  livePreviewOwners.set(storyId, previewOwnerRef.current.id);
+                }
+                setLivePreview(e.target.checked);
+              }}
             />
             Live preview
           </label>

@@ -11,10 +11,11 @@ export default function Panel(props) {
         <Tag0>{values.title ?? ''}</Tag0>
         {values["showButton"] != null && values["showButton"] === true && (
           <div className={["options"].filter(Boolean).join(' ')}>
-            <a href={values.buttonLinkUrl ?? ''} target={values.buttonLinkTarget ?? ''}>{`${values.buttonLinkText ?? ''}`}</a>
+            <a className={[`btn btn-${values.layout ?? ''}`].filter(Boolean).join(' ')} href={values.buttonLinkUrl ?? ''} target={values.buttonLinkTarget ?? ''}>{`${values.buttonLinkText ?? ''}`}</a>
           </div>
         )}
       </div>
+      <div className={["card-body"].filter(Boolean).join(' ')}>{`${values.content ?? ''}`}</div>
     </div>
   );
 }

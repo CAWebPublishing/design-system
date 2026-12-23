@@ -1,21 +1,9 @@
-<!-- Card -->
- <div class="card card-default">
-     <img class="card-img-top" src="../../../storybook-assets/sample.png"  alt="Card image size">
-    <div class="card-header">
-        <h4 class="card-title">
-            Heading
-            <span class="ca-gov-icon-information"></span>
-        </h4>
-        <div class="options">
-            <a href="#" class="btn btn-light" target="_blank">Read More</a>
-        </div>
+<div class="card">
+  <div class="card-header">
+    <h4></h4>
+    <div class="options">
+      <a class="btn btn-{{layout}}" href="{{buttonLinkUrl}}" target="{{buttonLinkTarget}}">{{buttonLinkText}}</a>
     </div>
-    <div class="card-body">
-        <h5 class="card-title" data-url="#">SubHeading</h5>
-        <p>Card Content Goes Here.</p>
-    </div>
-    <div class="card-footer">
-        Footer Content
-    </div>
+  </div>
+  <div class="card-body">{{content}}</div>
 </div>
-<!-- End of Card -->

@@ -241,6 +241,28 @@ function toReactAttrName(name) {
   return REACT_ATTR_MAP[lower] || name.trim();
 }
 
+export function resolveLiveHtmlAttrs(htmlAttrs = {}, args = {}) {
+  const props = {};
+  for (const [rawName, rawVal] of Object.entries(htmlAttrs)) {
+    const name = rawName.trim();
+    if (!name || validateHtmlAttrName(name)) continue;
+    const lower = name.toLowerCase();
+    const stringValue = String(rawVal ?? '');
+    const singleMatch = stringValue.trim().match(SINGLE_INTERPOLATION_RE);
+    let value = typeof rawVal === 'string' ? interpolateWithArgs(rawVal, args) : rawVal ?? '';
+    if (BOOLEAN_HTML_ATTRS.has(lower)) {
+      if (singleMatch) value = Boolean(args[singleMatch[1]]);
+      else if (typeof value !== 'boolean') {
+        const normalized = String(value).trim().toLowerCase();
+        if (normalized === '' || normalized === 'true') value = true;
+        else if (normalized === 'false') value = false;
+      }
+    }
+    props[toReactAttrName(name)] = value;
+  }
+  return props;
+}
+
 function formatPreviewHtmlAttr(rawName, rawVal, args = {}) {
   const name = rawName.trim();
   const lower = name.toLowerCase();

@@ -1,7 +1,9 @@
 // .storybook/addons/panel-split/index.jsx
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Button, StatelessTab, StatelessTabList, StatelessTabPanel, StatelessTabsView } from 'storybook/internal/components';
 import { addons, types, useStorybookApi } from 'storybook/manager-api';
+import { CacheProvider, createCache } from 'storybook/theming/emotion';
 import builderConfig from './builder.json';
 import {
   contextMenuStyle,
@@ -16,7 +18,6 @@ import {
   leftPaneStyle,
   dividerStyle,
   rightPaneStyle,
-  popoutBodyStyle,
   popoutNoticeStyle,
 } from './styles.js';
 
@@ -73,6 +74,21 @@ function getRegisteredPanels({ includeSplit = false } = {}) {
       entry,
       label: resolveTitleText(entry?.title, id),
     }));
+}
+
+function getPopoutPanels(api, includeSplit) {
+  const story = api.getCurrentStoryData();
+  const parameters = story?.parameters;
+  return getRegisteredPanels({ includeSplit }).filter(({ entry }) => {
+    if (story && story.type !== 'story') return true;
+    if (entry.paramKey && parameters?.[entry.paramKey]?.disable) return false;
+    return entry.disabled !== true &&
+      !(typeof entry.disabled === 'function' && entry.disabled(parameters));
+  });
+}
+
+function resolvePopoutSelection(panels, selectedPanel) {
+  return panels.find((panel) => panel.id === selectedPanel)?.id || panels[0]?.id || selectedPanel;
 }
 
 function matchPanelByTabButton(btn, panels) {
@@ -145,6 +161,10 @@ function syncHeadStyles(sourceDoc, targetDoc) {
   targetDoc.head.querySelectorAll('[data-caweb-copied-style]').forEach((el) => el.remove());
   sourceDoc.head.querySelectorAll('style, link[rel="stylesheet"]').forEach((node) => {
     const clone = targetDoc.importNode(node, true);
+    // Emotion can insert rules through CSSOM without updating the style element's text.
+    if (node.tagName === 'STYLE' && node.sheet?.cssRules.length) {
+      clone.textContent = Array.from(node.sheet.cssRules, (rule) => rule.cssText).join('\n');
+    }
     clone.setAttribute('data-caweb-copied-style', 'true');
     targetDoc.head.appendChild(clone);
   });
@@ -178,6 +198,63 @@ function PaneHost({ entry, active }) {
     return null;
   }
   return entry.render({ active });
+}
+
+function placePopoutButton(container, root) {
+  const positionButton = root?.querySelector('button[aria-label^="Move addon panel to "]');
+  const closeButton = root?.querySelector('button[aria-label="Close addon panel"]');
+  const anchor = positionButton || closeButton;
+  if (!anchor?.parentElement) {
+    container.remove();
+    return;
+  }
+  const parent = anchor.parentElement;
+  const before = positionButton ? anchor.nextSibling : anchor;
+  if (container.parentElement !== parent || (before !== container && container.nextSibling !== before)) {
+    parent.insertBefore(container, before);
+  }
+}
+
+function PanelPopoutButton() {
+  const api = useStorybookApi();
+  const [container, setContainer] = useState(null);
+
+  useEffect(() => {
+    const target = document.createElement('span');
+    target.style.display = 'contents';
+    const place = () => placePopoutButton(target, document.getElementById('storybook-panel-root'));
+    // Storybook does not expose an addon-panel toolbar extension point.
+    const observer = new MutationObserver(place);
+    observer.observe(document.body, { childList: true, subtree: true });
+    place();
+    setContainer(target);
+    return () => {
+      observer.disconnect();
+      target.remove();
+    };
+  }, []);
+
+  if (!container) return null;
+
+  return createPortal(
+    <Button
+      padding="small"
+      variant="ghost"
+      ariaLabel="Pop out selected panel"
+      onClick={() => {
+        const panelId = api.getSelectedPanel();
+        const panel = getRegisteredPanels({ includeSplit: true }).find((item) => item.id === panelId);
+        if (!panel) {
+          console.error('Cannot pop out the selected Storybook panel:', panelId);
+          return;
+        }
+        addons.getChannel().emit(OPEN_POPOUT_EVENT, { panelId, label: panel.label });
+      }}
+    >
+      ↗
+    </Button>,
+    container
+  );
 }
 
 function SplitContextMenu() {
@@ -282,12 +359,44 @@ function SplitContextMenu() {
   );
 }
 
+function PopoutTabs({ panels, selectedPanel, onSelect, onDockBack }) {
+  return (
+    <StatelessTabsView
+      selected={selectedPanel}
+      onSelectionChange={onSelect}
+      tools={
+        <Button padding="small" variant="ghost" ariaLabel="Dock back" onClick={onDockBack}>
+          ↙
+        </Button>
+      }
+    >
+      <StatelessTabList aria-label="Available addons">
+        {panels.map(({ id, entry, label }) => (
+          <StatelessTab key={id} name={id}>
+            {typeof entry.title === 'function' ? React.createElement(entry.title) : entry.title || label}
+          </StatelessTab>
+        ))}
+      </StatelessTabList>
+      {panels.map(({ id, entry }) => (
+        <StatelessTabPanel key={id} name={id} hasScrollbar={false}>
+          {id === PANEL_ID ? (
+            <SplitViewPanel active isPopout onRequestClose={onDockBack} />
+          ) : (
+            <PaneHost entry={entry} active />
+          )}
+        </StatelessTabPanel>
+      ))}
+    </StatelessTabsView>
+  );
+}
+
 function PopoutManager() {
   const api = useStorybookApi();
   const popupRef = useRef(null);
   const activePopoutRef = useRef(null);
   const didEnsurePanelOnBootRef = useRef(false);
   const [popout, setPopout] = useState(null);
+  const [selectedPanel, setSelectedPanel] = useState('');
 
   useEffect(() => {
     if (didEnsurePanelOnBootRef.current) return;
@@ -298,16 +407,14 @@ function PopoutManager() {
     return () => window.cancelAnimationFrame(frameId);
   }, [api]);
 
-  const restoreDocked = (targetPanelId) => {
+  const restoreDocked = (targetPanelId, restoreSplit) => {
     setDockedPanelVisible(api, true);
-    if (targetPanelId === PANEL_ID) {
+    if (restoreSplit || targetPanelId === PANEL_ID) {
       const next = { ...readSavedSplit(), open: true };
       writeSavedSplit(next);
       addons.getChannel().emit(OPEN_SPLIT_EVENT, next);
-      api.setSelectedPanel(PANEL_ID);
-    } else if (targetPanelId) {
-      api.setSelectedPanel(targetPanelId);
     }
+    if (targetPanelId) api.setSelectedPanel(targetPanelId);
   };
 
   useEffect(() => {
@@ -325,21 +432,24 @@ function PopoutManager() {
 
       const titleText = label || resolveTitleText(null, panelId);
       const container = preparePopoutDocument(popup, titleText);
+      const cache = createCache({ key: 'caweb-popout', container: popup.document.head });
+      const currentSplit = readSavedSplit();
+      const includeSplit = currentSplit.open || panelId === PANEL_ID;
       popupRef.current = popup;
       activePopoutRef.current = panelId;
+      setSelectedPanel(panelId);
 
       if (panelId === PANEL_ID) {
-        const current = readSavedSplit();
-        const closedDocked = { ...current, open: false };
+        const closedDocked = { ...currentSplit, open: false };
         writeSavedSplit(closedDocked);
         channel.emit(OPEN_SPLIT_EVENT, closedDocked);
-        if (current.leftId) {
-          api.setSelectedPanel(current.leftId);
+        if (currentSplit.leftId) {
+          api.setSelectedPanel(currentSplit.leftId);
         }
       }
       setDockedPanelVisible(api, false);
 
-      setPopout({ panelId, label: titleText, container, popup });
+      setPopout({ container, popup, cache, includeSplit, restoreSplit: panelId === PANEL_ID });
       popup.focus();
     };
 
@@ -351,14 +461,18 @@ function PopoutManager() {
 
   useEffect(() => {
     if (!popout?.popup) return undefined;
-    const { popup, panelId } = popout;
+    const { popup } = popout;
 
     const cleanupClosed = () => {
       if (!activePopoutRef.current) return;
+      const panelId = resolvePopoutSelection(
+        getPopoutPanels(api, popout.includeSplit),
+        activePopoutRef.current
+      );
       activePopoutRef.current = null;
       popupRef.current = null;
       setPopout(null);
-      restoreDocked(panelId);
+      restoreDocked(panelId, popout.restoreSplit);
     };
 
     const timer = window.setInterval(() => {
@@ -379,50 +493,50 @@ function PopoutManager() {
       window.clearInterval(timer);
       popup.removeEventListener('beforeunload', cleanupClosed);
       window.removeEventListener('beforeunload', handleMainUnload);
+      popout.cache.sheet.flush();
     };
   }, [popout]);
 
   if (!popout?.container) return null;
 
-  const panels = getRegisteredPanels();
-  const singleEntry =
-    popout.panelId === PANEL_ID
-      ? null
-      : panels.find((p) => p.id === popout.panelId)?.entry || null;
+  const panels = getPopoutPanels(api, popout.includeSplit);
+  const visiblePanel = resolvePopoutSelection(panels, selectedPanel);
 
   const dockBack = () => {
-    const targetPanelId = popout.panelId;
+    const targetPanelId = resolvePopoutSelection(panels, activePopoutRef.current);
     activePopoutRef.current = null;
     if (popupRef.current && !popupRef.current.closed) {
       popupRef.current.close();
     }
     popupRef.current = null;
     setPopout(null);
-    restoreDocked(targetPanelId);
+    restoreDocked(targetPanelId, popout.restoreSplit);
+  };
+
+  const selectPanel = (panelId) => {
+    const panel = panels.find((item) => item.id === panelId);
+    if (!panel) {
+      console.error('Cannot select unavailable Storybook panel:', panelId);
+      return;
+    }
+    activePopoutRef.current = panelId;
+    setSelectedPanel(panelId);
+    popout.popup.document.title = `${panel.label} — Storybook`;
   };
 
   return createPortal(
-    <div style={panelRootStyle}>
-      <div style={toolbarStyle}>
-        <strong>{popout.label}</strong>
-        <button
-          type="button"
-          onClick={dockBack}
-          style={{ ...toolbarButtonStyle, marginLeft: 'auto' }}
-        >
-          ↙ Dock back
-        </button>
-      </div>
-      <div style={popoutBodyStyle}>
-        {popout.panelId === PANEL_ID ? (
-          <SplitViewPanel active isPopout onRequestClose={dockBack} />
-        ) : singleEntry ? (
-          <PaneHost key={`popout-${popout.panelId}`} entry={singleEntry} active />
+    <CacheProvider value={popout.cache}>
+      <div style={panelRootStyle}>
+        {panels.length > 0 ? (
+          <PopoutTabs panels={panels} selectedPanel={visiblePanel} onSelect={selectPanel} onDockBack={dockBack} />
         ) : (
-          <div style={popoutNoticeStyle}>Panel “{popout.panelId}” is not registered.</div>
+          <div style={popoutNoticeStyle}>
+            No panels are available.
+            <Button padding="small" variant="ghost" ariaLabel="Dock back" onClick={dockBack}>↙</Button>
+          </div>
         )}
       </div>
-    </div>,
+    </CacheProvider>,
     popout.container
   );
 }
@@ -534,21 +648,6 @@ function SplitViewPanel({ active, isPopout = false, onRequestClose }) {
             </option>
           ))}
         </select>
-        {!isPopout && (
-          <button
-            type="button"
-            title="Pop out split view in separate window"
-            onClick={() =>
-              addons.getChannel().emit(OPEN_POPOUT_EVENT, {
-                panelId: PANEL_ID,
-                label: PANEL_TITLE,
-              })
-            }
-            style={{ ...toolbarButtonStyle, marginLeft: 'auto' }}
-          >
-            ↗ Pop out
-          </button>
-        )}
         <button
           type="button"
           title={isPopout ? 'Close popout window' : 'Close split view'}
@@ -556,7 +655,7 @@ function SplitViewPanel({ active, isPopout = false, onRequestClose }) {
           onClick={handleClose}
           style={{
             ...toolbarButtonStyle,
-            marginLeft: isPopout ? 'auto' : 0,
+            marginLeft: 'auto',
           }}
         >
           ×
@@ -603,6 +702,7 @@ addons.register(ADDON_ID, () => {
       <>
         <SplitContextMenu />
         <PopoutManager />
+        <PanelPopoutButton />
       </>
     ),
   });

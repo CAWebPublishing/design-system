@@ -2,7 +2,7 @@
 import React from 'react';
 import { addons, useEffect, useState } from 'storybook/preview-api';
 import { evaluateClassnames, matchesCondition } from '../../utils/classnameRules.js';
-import { interpolateWithArgs } from './treeModel.js';
+import { interpolateWithArgs, resolveLiveHtmlAttrs } from './treeModel.js';
 
 export const LIVE_PREVIEW_EVENT = 'caweb/element-builder/preview';
 export const LIVE_PREVIEW_CLEAR_EVENT = 'caweb/element-builder/preview-clear';
@@ -73,7 +73,7 @@ function renderLiveNode(node, attributes = {}, values = {}, key = 'root', isRoot
     }
   }
 
-  const props = { key };
+  const props = { key, ...resolveLiveHtmlAttrs(node.htmlAttrs, values) };
   const className = classes.filter(Boolean).join(' ');
   if (className) {
     props.className = className;
@@ -129,7 +129,8 @@ export function elementBuilderPreviewDecorator(Story, context) {
 
     const handleClear = (payload) => {
       if (payload?.storyId && payload.storyId !== context.id) return;
-      setDraft(null);
+      // A second mounted builder must not clear another builder's draft.
+      setDraft((current) => !payload?.ownerId || current?.ownerId === payload.ownerId ? null : current);
     };
 
     channel.on(LIVE_PREVIEW_EVENT, handlePreview);

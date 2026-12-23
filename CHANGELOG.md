@@ -18,6 +18,8 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 - Layout, override, search, breadcrumb, and expanded card SCSS modules organized with `scss-docs` blocks, plus repo docs and `.gitignore` [0.1.11].
 
 ### Changed
+- Added Storybook-style panel tabs to popout windows, docking whichever panel is selected.
+- Added a shared popout button beside Storybook's panel docking control for the selected panel, including Split View.
 - Added a temporary instruction not to modify files in `src/components/`.
 - Consolidated Element Builder's story-argument listener into its addon entry.
 - Moved JavaScript tests into the root `tests/` directory.
@@ -43,6 +45,9 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 - Updated `package.json` metadata, exports, and build scripts for `0.1.0`, and removed tracked `.DS_Store` files [0.1.11].
 
 ### Fixed
+- Keep unsaved Element Builder changes in the Storybook live preview when multiple builder panels are mounted.
+- Render extra HTML attributes on elements in the live preview.
+- Preserve Storybook panel styles in popout windows, including styles generated after switching split panes.
 - Initialize Element Builder interpolation when Storybook prepares a story after the builder mounts.
 - Element Builder output previews update when Controls change in Split View.
 - Let Element Builder conditional class rules use a selected attribute independently of text binding, and prevent saving invalid classname drafts.

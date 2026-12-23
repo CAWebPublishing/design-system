@@ -73,7 +73,9 @@
                 "tag": "a",
                 "tagBind": "",
                 "attrs": {
-                  "classnames": [],
+                  "classnames": [
+                    "btn btn-{{layout}}"
+                  ],
                   "id": "",
                   "style": {}
                 },
@@ -92,6 +94,22 @@
             }
           }
         ]
+      },
+      {
+        "id": "el-1ar49sc",
+        "tag": "div",
+        "tagBind": "",
+        "attrs": {
+          "classnames": [
+            "card-body"
+          ],
+          "id": "",
+          "style": {}
+        },
+        "htmlAttrs": {},
+        "text": "{{content}}",
+        "bind": "",
+        "children": []
       }
     ]
   }

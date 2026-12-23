@@ -91,6 +91,7 @@ Array of `{ value, label }` entries populating the **Tag (fallback)** `<select>`
 When generating `<slug>.jsx` and rendering live preview, root-level and per-attribute `attrs.classnames` from `attributes.json` merge onto the root or bound element alongside `values.className`. Conditional rules are evaluated against their controlling attribute; all matching rules apply. See `schemas/README.md` for the format.
 
 The output preview follows the current story's Controls values, including when both panels are open in Split View.
+Unsaved element changes, including interpolated extra HTML attributes, also update the Storybook canvas while **Live preview** is enabled; disabling it or discarding changes restores the saved story.
 
 ## Conditional classnames
 
