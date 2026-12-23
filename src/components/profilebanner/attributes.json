@@ -1,0 +1,9 @@
+{
+  "className": {
+    "label": "Custom CSS Class",
+    "type": "string",
+    "priority": 1,
+    "category": "Profilebanner",
+    "description": "Additional CSS classes applied to the profilebanner root element."
+  }
+}

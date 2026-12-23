@@ -2,6 +2,10 @@
   "$schema": "https://json-schema.org",
   "title": "CAWebPublishing Component Attributes",
   "type": "object",
+  "propertyNames": {
+    "minLength": 1,
+    "pattern": "\\S"
+  },
   "properties": {
     "attrs": {
       "type": "object",
@@ -92,17 +96,9 @@
   },
   "additionalProperties": {
     "type": "object",
-    "anyOf": [
-      {
-        "required": [
-          "label"
-        ]
-      },
-      {
-        "required": [
-          "name"
-        ]
-      }
+    "required": [
+      "label",
+      "description"
     ],
     "properties": {
       "label": {
@@ -133,7 +129,9 @@
         "type": "string"
       },
       "description": {
-        "type": "string"
+        "type": "string",
+        "minLength": 1,
+        "pattern": "\\S"
       },
       "required": {
         "type": "boolean"

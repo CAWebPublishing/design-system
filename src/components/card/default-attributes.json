@@ -1,12 +1,17 @@
 {
   "layout": "default",
+  "showImage": false,
+  "image": {},
+  "showTitle": false,
   "title": "",
+  "content": "",
   "showButton": false,
   "buttonLinkText": "",
-  "buttonLinkUrl": "",
-  "buttonLinkTarget": true,
+  "buttonLinkUrl": "#",
+  "showFooter": false,
+  "footer": "",
   "titleHeadingLevel": "h4",
-  "titleAlign": "left",
   "titleColor": "",
-  "content": ""
+  "contentBgColor": "",
+  "footerColor": ""
 }

@@ -1,7 +1,9 @@
 // scripts/generate-attributes-schema.js
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { validateClassnames } from '../.storybook/utils/classnameRules.js';
+import { validateAttributeRequirements } from '../.storybook/utils/attributeRequirements.js';
 
 const ROOT = process.cwd();
 const SCAN_DIRS = ['src/components', 'src/semantics'];
@@ -75,7 +77,7 @@ const validateAttrsObject = (attrs, contextLabel, errors, { root = false, attrib
   }
 };
 
-const validateAttributesFile = (filePath) => {
+export const validateAttributesFile = (filePath) => {
   const rel = path.relative(ROOT, filePath);
   const errors = [];
   let data;
@@ -107,9 +109,8 @@ const validateAttributesFile = (filePath) => {
       continue;
     }
 
-    const displayLabel = config.label ?? config.name;
-    if (typeof displayLabel !== 'string' || !displayLabel.trim()) {
-      errors.push(`${rel} -> "${key}": Missing or empty required "label" (or "name")`);
+    for (const error of validateAttributeRequirements(key, config)) {
+      errors.push(`${rel} -> "${key}": ${error}`);
     }
 
     if (config.type !== undefined && !VALID_TYPES.includes(config.type)) {
@@ -279,23 +280,24 @@ const buildAttrsSchema = ({ root = false } = {}) => ({
   additionalProperties: false,
 });
 
-const buildSchema = () => ({
+export const buildSchema = () => ({
   $schema: 'https://json-schema.org',
   title: 'CAWebPublishing Component Attributes',
   type: 'object',
+  propertyNames: { minLength: 1, pattern: '\\S' },
   properties: {
     attrs: buildAttrsSchema({ root: true }),
   },
   additionalProperties: {
     type: 'object',
-    anyOf: [{ required: ['label'] }, { required: ['name'] }],
+    required: ['label', 'description'],
     properties: {
-      label: { type: 'string', minLength: 1 },
+      label: { type: 'string', minLength: 1, pattern: '\\S' },
       name: { type: 'string', minLength: 1 },
       type: { type: 'string', enum: VALID_TYPES },
       priority: { type: 'number', minimum: 1 },
       category: { type: 'string' },
-      description: { type: 'string' },
+      description: { type: 'string', minLength: 1, pattern: '\\S' },
       required: { type: 'boolean' },
       control: {
         oneOf: [
@@ -399,35 +401,37 @@ const buildSchema = () => ({
   },
 });
 
-const files = SCAN_DIRS.flatMap((dir) => findAttributeFiles(path.join(ROOT, dir)));
-const validationErrors = files.flatMap(validateAttributesFile);
-const schemaText = `${JSON.stringify(buildSchema(), null, 2)}\n`;
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  const files = SCAN_DIRS.flatMap((dir) => findAttributeFiles(path.join(ROOT, dir)));
+  const validationErrors = files.flatMap(validateAttributesFile);
+  const schemaText = `${JSON.stringify(buildSchema(), null, 2)}\n`;
 
-if (CHECK_ONLY) {
-  const existing = fs.existsSync(SCHEMA_PATH)
-    ? fs.readFileSync(SCHEMA_PATH, 'utf8')
-    : null;
+  if (CHECK_ONLY) {
+    const existing = fs.existsSync(SCHEMA_PATH)
+      ? fs.readFileSync(SCHEMA_PATH, 'utf8')
+      : null;
 
-  if (existing !== schemaText) {
-    validationErrors.push(
-      'schemas/attributes.schema.json is out of date. Run `npm run schema:attributes`.'
-    );
+    if (existing !== schemaText) {
+      validationErrors.push(
+        'schemas/attributes.schema.json is out of date. Run `npm run schema:attributes`.'
+      );
+    }
+
+    if (validationErrors.length > 0) {
+      console.error(validationErrors.join('\n'));
+      process.exit(1);
+    }
+
+    console.log(`Validated ${files.length} attributes.json file(s) and schema.`);
+  } else {
+    fs.mkdirSync(path.dirname(SCHEMA_PATH), { recursive: true });
+    fs.writeFileSync(SCHEMA_PATH, schemaText, 'utf8');
+
+    if (validationErrors.length > 0) {
+      console.error(validationErrors.join('\n'));
+      process.exit(1);
+    }
+
+    console.log(`Wrote schemas/attributes.schema.json and validated ${files.length} file(s).`);
   }
-
-  if (validationErrors.length > 0) {
-    console.error(validationErrors.join('\n'));
-    process.exit(1);
-  }
-
-  console.log(`Validated ${files.length} attributes.json file(s) and schema.`);
-} else {
-  fs.mkdirSync(path.dirname(SCHEMA_PATH), { recursive: true });
-  fs.writeFileSync(SCHEMA_PATH, schemaText, 'utf8');
-
-  if (validationErrors.length > 0) {
-    console.error(validationErrors.join('\n'));
-    process.exit(1);
-  }
-
-  console.log(`Wrote schemas/attributes.schema.json and validated ${files.length} file(s).`);
 }

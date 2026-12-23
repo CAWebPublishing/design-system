@@ -1,7 +1,9 @@
 // .storybook/addons/attribute-builder/sections.jsx
 import React from 'react';
 import builderConfig from './builder.json';
-import { isBooleanDefaultField } from './formModel.js';
+import { isBooleanDefaultField, parseAttrsFields, ROOT_ATTRS_KEY } from './formModel.js';
+import { validateClassnames } from '../../utils/classnameRules.js';
+import { ClassnamesEditor } from '../shared/ClassnamesEditor.jsx';
 import { fieldStyle, inputStyle, fieldsetStyle, legendStyle } from './styles.js';
 
 const fieldMeta = (name) => builderConfig.fields?.[name] || {};
@@ -83,14 +85,20 @@ function renderOptions(name) {
   });
 }
 
-function FieldHeading({ name, suffix = '' }) {
+function FieldHeading({ name, suffix = '', required = false }) {
   const meta = fieldMeta(name);
   const text = `${meta.label || name}${suffix}`;
   const url = meta.docsUrl?.trim();
   const linkLabel = meta.docsLabel?.trim() || 'Docs';
+  const heading = (
+    <span>
+      {required && <><span aria-hidden="true" style={{ color: '#b42318' }}>*</span>{'\u00a0'}</>}
+      {text}
+    </span>
+  );
 
   if (!url) {
-    return text;
+    return heading;
   }
 
   return (
@@ -102,7 +110,7 @@ function FieldHeading({ name, suffix = '' }) {
         gap: 6,
       }}
     >
-      <span>{text}</span>
+      {heading}
       <a
         href={url}
         target="_blank"
@@ -113,6 +121,88 @@ function FieldHeading({ name, suffix = '' }) {
         {linkLabel}
       </a>
     </span>
+  );
+}
+
+function TargetArgField({ form, update, attrKeys }) {
+  const [isCustom, setIsCustom] = React.useState(false);
+  React.useEffect(() => setIsCustom(false), [form.key]);
+  const showCustom = isCustom || (form.ifArg !== '' && !attrKeys.includes(form.ifArg));
+  const selected = showCustom ? 'custom' : form.ifArg ? `key:${form.ifArg}` : 'none';
+
+  return (
+    <div style={{ display: 'grid', gap: 4 }}>
+      <label style={fieldStyle}>
+        <FieldHeading name="ifArg" />
+        <select
+          style={inputStyle}
+          value={selected}
+          onChange={(e) => {
+            const value = e.target.value;
+            if (value === 'custom') {
+              setIsCustom(true);
+              update('ifArg', showCustom ? form.ifArg : '');
+            } else {
+              setIsCustom(false);
+              update('ifArg', value === 'none' ? '' : value.slice(4));
+            }
+          }}
+        >
+          <option value="none">Select an attribute</option>
+          {attrKeys.map((key) => (
+            <option key={key} value={`key:${key}`}>{key}</option>
+          ))}
+          <option value="custom">Custom target arg</option>
+        </select>
+      </label>
+      {showCustom && (
+        <label style={fieldStyle}>
+          Custom target arg
+          <input
+            style={inputStyle}
+            value={form.ifArg}
+            onChange={(e) => update('ifArg', e.target.value)}
+            placeholder={fieldMeta('ifArg').placeholder}
+          />
+        </label>
+      )}
+    </div>
+  );
+}
+
+function AttributeClassnamesField({ form, update, attrKeys = [] }) {
+  const isRoot = form.key === ROOT_ATTRS_KEY;
+  let classnames;
+  try {
+    classnames = parseAttrsFields(form.attrsClassnamesText, '', '')?.classnames;
+  } catch (error) {
+    return (
+      <label style={fieldStyle}>
+        <FieldHeading name="attrsClassnamesText" />
+        <textarea style={inputStyle} value={form.attrsClassnamesText} onChange={(e) => update('attrsClassnamesText', e.target.value)} />
+        <small role="status" style={{ color: '#b42318' }}>{error.message}</small>
+      </label>
+    );
+  }
+  const entries = Array.isArray(classnames) ? classnames : classnames ? [classnames] : [];
+  return (
+    <div style={fieldStyle}>
+      <FieldHeading name="attrsClassnamesText" />
+      <ClassnamesEditor
+        entries={entries}
+        onChange={(next) => update('attrsClassnamesText', JSON.stringify(next, null, 2))}
+        attributeKeys={attrKeys}
+        defaultAttribute={isRoot ? '' : form.key}
+        allowAttributeSelection={isRoot}
+        staticPlaceholder="class-name"
+        validateEntry={(entry) => {
+          const error = validateClassnames([entry], { root: isRoot });
+          if (error) return error;
+          return isRoot && typeof entry === 'object' && !attrKeys.includes(entry.attr)
+            ? `Unknown controlling attribute: "${entry.attr}".` : null;
+        }}
+      />
+    </div>
   );
 }
 
@@ -147,13 +237,14 @@ function renderField(name, form, update, attrKeys = []) {
   if (name === 'key' || name === 'label') {
     return (
       <label key={name} style={fieldStyle}>
-        <FieldHeading name={name} />
+        <FieldHeading name={name} suffix=" (required)" required />
         <input
           style={inputStyle}
           value={form[name]}
           onChange={(e) => update(name, e.target.value)}
           placeholder={meta.placeholder}
           required
+          pattern=".*\S.*"
         />
       </label>
     );
@@ -194,13 +285,14 @@ function renderField(name, form, update, attrKeys = []) {
   if (name === 'description') {
     return (
       <label key={name} style={fieldStyle}>
-        <FieldHeading name={name} />
+        <FieldHeading name={name} suffix=" (required)" required />
         <textarea
           style={inputStyle}
           rows={2}
           value={form.description}
           onChange={(e) => update('description', e.target.value)}
           placeholder={meta.placeholder}
+          required
         />
       </label>
     );
@@ -289,23 +381,7 @@ function renderField(name, form, update, attrKeys = []) {
   }
 
   if (name === 'ifArg') {
-    return (
-      <label key={name} style={fieldStyle}>
-        <FieldHeading name={name} />
-        <input
-          style={inputStyle}
-          value={form.ifArg}
-          onChange={(e) => update('ifArg', e.target.value)}
-          list="caweb-existing-arg-keys"
-          placeholder={meta.placeholder}
-        />
-        <datalist id="caweb-existing-arg-keys">
-          {attrKeys.map((k) => (
-            <option key={k} value={k} />
-          ))}
-        </datalist>
-      </label>
-    );
+    return <TargetArgField key={name} form={form} update={update} attrKeys={attrKeys} />;
   }
 
   if (name === 'ifValueText') {
@@ -341,7 +417,11 @@ function renderField(name, form, update, attrKeys = []) {
     );
   }
 
-  if (name === 'attrsClassnamesText' || name === 'attrsStyleText') {
+  if (name === 'attrsClassnamesText') {
+    return <AttributeClassnamesField key={`${name}:${form.key}`} form={form} update={update} attrKeys={attrKeys} />;
+  }
+
+  if (name === 'attrsStyleText') {
     return (
       <label key={name} style={fieldStyle}>
         <FieldHeading name={name} />
@@ -417,6 +497,6 @@ export function DiviMappingSection({ form, update }) {
   return <SectionFieldset sectionName="divi" form={form} update={update} />;
 }
 
-export function HtmlAttrsSection({ form, update }) {
-  return <SectionFieldset sectionName="attrs" form={form} update={update} />;
+export function HtmlAttrsSection({ form, update, attrKeys }) {
+  return <SectionFieldset sectionName="attrs" form={form} update={update} attrKeys={attrKeys} />;
 }

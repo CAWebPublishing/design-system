@@ -1,11 +1,15 @@
 // .storybook/addons/attribute-builder/index.jsx
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { STORY_PREPARED } from 'storybook/internal/core-events';
 import { addons, types, useStorybookApi } from 'storybook/manager-api';
 import builderConfig from './builder.json';
+import { ATTRIBUTES_LOADED_EVENT, ATTRIBUTES_UPDATED_EVENT, CONTROLS_PREVIEW_READY_EVENT } from '../shared/events.js';
+import { validateAttributeRequirements } from '../../utils/attributeRequirements.js';
 import {
   ROOT_ATTRS_KEY,
+  getOrderedAttributeKeys,
   guessDirFromTitle,
-  createEmptyForm,
+  createNewAttributeForm,
   rootAttrsToForm,
   formToRootAttrs,
   attributeToForm,
@@ -13,6 +17,8 @@ import {
   extractControlType,
   resolveDiviTypeForControl,
 } from './formModel.js';
+import { clearControlsPreview, refreshControlsPreview, sendControlsPreview, updateControlsPreview } from './controlsPreview.js';
+import { registerControlsPreviewPanel } from './controlsPreviewPanel.jsx';
 import {
   CoreControlSection,
   OptionsAndConditionSection,
@@ -25,12 +31,15 @@ import {
   inputStyle,
   fieldsetStyle,
   legendStyle,
+  previewTabsStyle,
+  previewTabButtonStyle,
+  previewPreStyle,
 } from './styles.js';
 
 const ADDON_ID = 'caweb/attribute-builder';
 const PANEL_ID = `${ADDON_ID}/panel`;
-export const ATTRIBUTES_UPDATED_EVENT = 'caweb/attributes/updated';
-export const ATTRIBUTES_LOADED_EVENT = 'caweb/attributes/loaded';
+const deletedAttributesByDir = new Map();
+export { ATTRIBUTES_LOADED_EVENT, ATTRIBUTES_UPDATED_EVENT } from '../shared/events.js';
 
 function countAttributes(attributes = {}) {
   if (!attributes || typeof attributes !== 'object' || Array.isArray(attributes)) {
@@ -39,11 +48,24 @@ function countAttributes(attributes = {}) {
   return Object.keys(attributes).filter((k) => k !== 'attrs').length;
 }
 
-function emitAttributesUpdated(dir, attributes) {
+function emitAttributesUpdated(dir, attributes, defaults, order, source) {
   addons.getChannel().emit(ATTRIBUTES_UPDATED_EVENT, {
     componentDir: dir.trim(),
     attributes: attributes || {},
+    defaults,
+    order,
+    source,
   });
+}
+
+function observeAttributeUpdates(channel, componentDir, onUpdate) {
+  const handleUpdate = (payload) => {
+    if (typeof payload?.componentDir !== 'string' || payload.componentDir.trim() !== componentDir.trim()) return;
+    if (!payload.attributes || typeof payload.attributes !== 'object' || Array.isArray(payload.attributes)) return;
+    onUpdate(payload.attributes, payload.defaults, payload.order, payload.source);
+  };
+  channel.on(ATTRIBUTES_UPDATED_EVENT, handleUpdate);
+  return () => channel.off(ATTRIBUTES_UPDATED_EVENT, handleUpdate);
 }
 
 function AttributeBuilderTitle() {
@@ -92,6 +114,7 @@ function AttributeBuilderTitle() {
 function AttributeBuilderPanel() {
   const api = useStorybookApi();
   const story = api.getCurrentStoryData();
+  const storyId = story?.id || '';
   const storyTitle = story?.title || '';
   const defaultCategory =
     storyTitle.split('/').pop()?.trim() ||
@@ -102,13 +125,76 @@ function AttributeBuilderPanel() {
 
   const [componentDir, setComponentDir] = useState(() => guessDirFromTitle(storyTitle));
   const [existingAttrs, setExistingAttrs] = useState({});
+  const [attributeOrder, setAttributeOrder] = useState([]);
   const [existingDefaults, setExistingDefaults] = useState({});
+  const [loadedDir, setLoadedDir] = useState('');
   const [selectedKey, setSelectedKey] = useState('');
-  const [form, setForm] = useState(() => createEmptyForm(defaultCategory, '1'));
+  const [form, setForm] = useState(() => createNewAttributeForm(defaultCategory));
+  const [automaticPriority, setAutomaticPriority] = useState(true);
+  const [isDirty, setIsDirty] = useState(false);
+  const [draftStoryId, setDraftStoryId] = useState('');
+  const [previewDefault, setPreviewDefault] = useState(false);
+  const [previewError, setPreviewError] = useState('');
+  const [previewVersion, setPreviewVersion] = useState(0);
+  const previewOwner = useRef({});
+  const instanceId = useRef(`${Date.now()}-${Math.random()}`);
+  const loadRequest = useRef(0);
   const [previewTab, setPreviewTab] = useState('attributes');
   const [status, setStatus] = useState('');
+  const [deletions, setDeletions] = useState([]);
+  const [restoring, setRestoring] = useState(false);
+  const selection = useRef({});
+  selection.current = { selectedKey, isDirty, defaultCategory };
+
+  const reconcileSelection = useCallback((attributes, defaults) => {
+    const { selectedKey: key, isDirty: dirty, defaultCategory: category } = selection.current;
+    if (key && key !== ROOT_ATTRS_KEY && !Object.hasOwn(attributes, key)) {
+      setSelectedKey('');
+      if (dirty) return `"${key}" was removed; your unsaved edits are available as a new attribute.`;
+      setAutomaticPriority(true);
+      setForm(createNewAttributeForm(category, attributes));
+      return `"${key}" was removed.`;
+    }
+    if (key && !dirty) {
+      setForm(key === ROOT_ATTRS_KEY
+        ? rootAttrsToForm(attributes.attrs, category)
+        : attributeToForm(key, attributes[key], defaults?.[key]));
+    }
+    return '';
+  }, []);
+
+  useEffect(() => {
+    setDeletions(deletedAttributesByDir.get(componentDir.trim()) || []);
+  }, [componentDir]);
+
+  useEffect(() => observeAttributeUpdates(addons.getChannel(), componentDir, (attributes, defaults, order, source) => {
+    if (source === instanceId.current) return;
+    loadRequest.current += 1;
+    setExistingAttrs(attributes);
+    setAttributeOrder(Array.isArray(order) ? order : []);
+    if (defaults && typeof defaults === 'object' && !Array.isArray(defaults)) {
+      setExistingDefaults(defaults);
+    }
+    setLoadedDir(componentDir.trim());
+    const message = reconcileSelection(attributes, defaults);
+    if (message) setStatus(message);
+    else if (!selection.current.selectedKey) setStatus(`Attributes synchronized for ${componentDir.trim()}.`);
+    setDeletions(deletedAttributesByDir.get(componentDir.trim()) || []);
+  }), [componentDir, reconcileSelection]);
+
+  useEffect(() => {
+    if (selectedKey || !automaticPriority) return;
+    setForm((prev) => {
+      const { priority } = createNewAttributeForm(defaultCategory, existingAttrs);
+      return priority === prev.priority ? prev : { ...prev, priority };
+    });
+  }, [selectedKey, automaticPriority, existingAttrs, defaultCategory]);
 
   const update = useCallback((field, value) => {
+    if (field === 'priority') setAutomaticPriority(false);
+    if (field === 'defaultValueText' || field === 'type' || field === 'control') setPreviewDefault(true);
+    setDraftStoryId(storyId);
+    setIsDirty(true);
     setForm((prev) => {
       const next = { ...prev, [field]: value };
       if (field === 'control') {
@@ -125,7 +211,7 @@ function AttributeBuilderPanel() {
       }
       return next;
     });
-  }, []);
+  }, [storyId]);
 
   const loadDirectory = useCallback(async (dir) => {
     const cleanDir = dir.trim();
@@ -134,12 +220,15 @@ function AttributeBuilderPanel() {
       return;
     }
 
+    const request = ++loadRequest.current;
+    setLoadedDir('');
     setStatus(`Loading ${cleanDir}...`);
     try {
       const res = await fetch(
         `/__caweb/attributes?componentDir=${encodeURIComponent(cleanDir)}`,
         { cache: 'no-store' }
       );
+      if (request !== loadRequest.current) return;
       const contentType = res.headers.get('content-type') || '';
       if (!contentType.includes('application/json')) {
         setStatus(
@@ -149,6 +238,7 @@ function AttributeBuilderPanel() {
       }
 
       const data = await res.json();
+      if (request !== loadRequest.current) return;
       if (!res.ok) {
         setStatus(`Error loading: ${data.error}`);
         return;
@@ -156,21 +246,23 @@ function AttributeBuilderPanel() {
 
       const loadedAttrs = data.attributes || {};
       const count = countAttributes(loadedAttrs);
-      const nextPriority = String(count + 1);
       setExistingAttrs(loadedAttrs);
+      setAttributeOrder(Array.isArray(data.order) ? data.order : []);
       setExistingDefaults(data.defaults || {});
-      setForm((prev) => (prev.key ? prev : { ...prev, priority: nextPriority }));
+      setLoadedDir(cleanDir);
+      const selectionMessage = reconcileSelection(loadedAttrs, data.defaults);
       addons.getChannel().emit(ATTRIBUTES_LOADED_EVENT, {
         componentDir: cleanDir,
         attributes: loadedAttrs,
       });
+      emitAttributesUpdated(cleanDir, loadedAttrs, data.defaults || {}, data.order, instanceId.current);
       setStatus(
-        `Loaded ${count} attribute(s) from ${cleanDir}. Pick one in the dropdown to edit.`
+        selectionMessage || `Loaded ${count} attribute(s) from ${cleanDir}. Pick one in the dropdown to edit.`
       );
     } catch (err) {
-      setStatus(`Error loading: ${err.message}`);
+      if (request === loadRequest.current) setStatus(`Error loading: ${err.message}`);
     }
-  }, []);
+  }, [reconcileSelection]);
 
   useEffect(() => {
     if (!storyTitle) return;
@@ -181,16 +273,78 @@ function AttributeBuilderPanel() {
       'General';
     setComponentDir(guessed);
     setSelectedKey('');
-    setForm((prev) => ({ ...prev, category: nextCategory }));
+    setAutomaticPriority(true);
+    setIsDirty(false);
+    setDraftStoryId('');
+    setPreviewDefault(false);
+    setForm(createNewAttributeForm(nextCategory));
     loadDirectory(guessed);
-  }, [storyTitle, loadDirectory]);
+  }, [storyId, storyTitle, loadDirectory]);
+
+  useEffect(() => {
+    if (!storyId) return undefined;
+    const channel = addons.getChannel();
+    const owner = previewOwner.current;
+    const handlePrepared = (prepared) => {
+      if (prepared.id !== storyId) return;
+      if (refreshControlsPreview(storyId, owner, prepared.argTypes)) {
+        setPreviewVersion((version) => version + 1);
+      }
+    };
+    const handlePreviewReady = (payload) => {
+      if (payload?.storyId === storyId) sendControlsPreview(api, storyId, owner);
+    };
+    channel.on(STORY_PREPARED, handlePrepared);
+    channel.on(CONTROLS_PREVIEW_READY_EVENT, handlePreviewReady);
+    return () => {
+      channel.off(STORY_PREPARED, handlePrepared);
+      channel.off(CONTROLS_PREVIEW_READY_EVENT, handlePreviewReady);
+      try {
+        Promise.resolve(clearControlsPreview(api, storyId, owner)).catch((error) => {
+          console.error('Unable to restore Controls preview:', error);
+        });
+      } catch (error) {
+        console.error('Unable to restore Controls preview:', error);
+      }
+    };
+  }, [api, storyId]);
+
+  useEffect(() => {
+    if (!storyId) return;
+    const owner = previewOwner.current;
+    try {
+      if (!isDirty || draftStoryId !== storyId || selectedKey === ROOT_ATTRS_KEY ||
+          componentDir.trim() !== guessDirFromTitle(storyTitle) || loadedDir !== componentDir.trim()) {
+        Promise.resolve(clearControlsPreview(api, storyId, owner)).catch((error) => {
+          setPreviewError(error.message);
+        });
+        setPreviewError(isDirty && draftStoryId === storyId && selectedKey !== ROOT_ATTRS_KEY
+          ? 'Load the current story directory to preview Controls.' : '');
+        return;
+      }
+      const payload = formToPayload(form);
+      Promise.resolve(updateControlsPreview({
+        api, storyId, owner, attributes: existingAttrs, defaults: existingDefaults,
+        selectedKey, payload, previewDefault,
+      })).catch((error) => setPreviewError(error.message));
+      setPreviewError('');
+    } catch (error) {
+      setPreviewError(error.message);
+    }
+  }, [api, storyId, storyTitle, componentDir, loadedDir, existingAttrs, existingDefaults,
+    selectedKey, form, isDirty, draftStoryId, previewDefault, previewVersion]);
 
   function resetForm(attrsSource = existingAttrs, categoryOverride = defaultCategory) {
     setSelectedKey('');
-    setForm(createEmptyForm(categoryOverride, String(countAttributes(attrsSource) + 1)));
+    setAutomaticPriority(true);
+    setIsDirty(false);
+    setPreviewDefault(false);
+    setForm(createNewAttributeForm(categoryOverride, attrsSource));
   }
 
   function handleSelectAttribute(attrKey) {
+    setIsDirty(false);
+    setPreviewDefault(false);
     if (attrKey === ROOT_ATTRS_KEY) {
       setSelectedKey(ROOT_ATTRS_KEY);
       setForm(rootAttrsToForm(existingAttrs.attrs, defaultCategory));
@@ -208,7 +362,7 @@ function AttributeBuilderPanel() {
 
   async function handleMoveSelected(offset) {
     if (!selectedKey || selectedKey === ROOT_ATTRS_KEY) return;
-    const keys = Object.keys(existingAttrs).filter((k) => k !== 'attrs');
+    const keys = getOrderedAttributeKeys(existingAttrs, attributeOrder);
     const fromIndex = keys.indexOf(selectedKey);
     const toIndex = fromIndex + offset;
     if (fromIndex === -1 || toIndex < 0 || toIndex >= keys.length) {
@@ -235,13 +389,10 @@ function AttributeBuilderPanel() {
         return;
       }
       const nextAttrs = data.attributes || {};
-      const savedPriority = nextAttrs[selectedKey]?.priority;
       setExistingAttrs(nextAttrs);
+      setAttributeOrder(Array.isArray(data.order) ? data.order : nextOrder);
       setExistingDefaults(data.defaults || {});
-      if (savedPriority !== undefined) {
-        setForm((prev) => ({ ...prev, priority: String(savedPriority) }));
-      }
-      emitAttributesUpdated(componentDir, nextAttrs);
+      emitAttributesUpdated(componentDir, nextAttrs, data.defaults, data.order, instanceId.current);
       setStatus(`Moved "${selectedKey}" to position ${toIndex + 1} of ${nextOrder.length}.`);
     } catch (err) {
       setStatus(`Error: ${err.message}`);
@@ -270,8 +421,9 @@ function AttributeBuilderPanel() {
         }
         const nextAttrs = data.attributes || {};
         setExistingAttrs(nextAttrs);
+        setAttributeOrder(Array.isArray(data.order) ? data.order : []);
         setExistingDefaults(data.defaults || {});
-        emitAttributesUpdated(componentDir, nextAttrs);
+        emitAttributesUpdated(componentDir, nextAttrs, data.defaults, data.order, instanceId.current);
         setStatus(
           rootAttrs
             ? `Saved root "attrs" to ${componentDir}`
@@ -280,6 +432,11 @@ function AttributeBuilderPanel() {
         return;
       }
 
+      const requiredErrors = validateAttributeRequirements(form.key.trim(), form);
+      if (requiredErrors.length > 0) {
+        setStatus(`Error: ${requiredErrors.join(' ')}`);
+        return;
+      }
       const payload = formToPayload(form);
       const res = await fetch('/__caweb/attributes', {
         method: 'POST',
@@ -298,13 +455,18 @@ function AttributeBuilderPanel() {
       }
       const nextAttrs = data.attributes || {};
       const savedPriority = nextAttrs[data.key]?.priority;
+      Promise.resolve(clearControlsPreview(api, storyId, previewOwner.current, { keepChanges: true }))
+        .catch((error) => setPreviewError(error.message));
       setExistingAttrs(nextAttrs);
+      setAttributeOrder(Array.isArray(data.order) ? data.order : []);
       setExistingDefaults(data.defaults || {});
       setSelectedKey(data.key);
+      setIsDirty(false);
+      setPreviewDefault(false);
       if (savedPriority !== undefined) {
         setForm((prev) => ({ ...prev, key: data.key, priority: String(savedPriority) }));
       }
-      emitAttributesUpdated(componentDir, nextAttrs);
+      emitAttributesUpdated(componentDir, nextAttrs, data.defaults, data.order, instanceId.current);
       setStatus(`Saved "${data.key}" to ${componentDir}`);
     } catch (err) {
       setStatus(`Error: ${err.message}`);
@@ -313,13 +475,13 @@ function AttributeBuilderPanel() {
 
   async function handleDelete() {
     if (!selectedKey) return;
-
-    if (selectedKey === ROOT_ATTRS_KEY) {
-      setStatus('Removing root "attrs"...');
+    setStatus(`Removing "${selectedKey}"...`);
+    try {
+      const dir = componentDir.trim();
       const res = await fetch('/__caweb/attributes', {
-        method: 'POST',
+        method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ componentDir: componentDir.trim(), rootAttrs: null }),
+        body: JSON.stringify({ componentDir: dir, key: selectedKey === ROOT_ATTRS_KEY ? 'attrs' : selectedKey }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -327,31 +489,52 @@ function AttributeBuilderPanel() {
         return;
       }
       const nextAttrs = data.attributes || {};
+      if (data.restoreToken) {
+        const history = [...(deletedAttributesByDir.get(dir) || []), { key: selectedKey === ROOT_ATTRS_KEY ? 'attrs' : selectedKey, token: data.restoreToken }];
+        deletedAttributesByDir.set(dir, history);
+        setDeletions(history);
+      }
       setExistingAttrs(nextAttrs);
+      setAttributeOrder(Array.isArray(data.order) ? data.order : []);
       setExistingDefaults(data.defaults || {});
-      emitAttributesUpdated(componentDir, nextAttrs);
+      emitAttributesUpdated(dir, nextAttrs, data.defaults, data.order, instanceId.current);
       resetForm(nextAttrs);
-      setStatus(`Removed root "attrs" from ${componentDir}`);
-      return;
+      const storyCount = data.updatedStories?.length || 0;
+      setStatus(`Removed "${selectedKey}" from ${dir} and updated ${storyCount} stor${storyCount === 1 ? 'y' : 'ies'}.${data.restoreToken ? '' : ' Undo unavailable; restart Storybook.'}`);
+    } catch (error) {
+      setStatus(`Error: ${error.message}`);
     }
+  }
 
-    setStatus(`Removing "${selectedKey}"...`);
-    const res = await fetch('/__caweb/attributes', {
-      method: 'DELETE',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ componentDir: componentDir.trim(), key: selectedKey }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setStatus(`Error: ${data.error}`);
-      return;
+  async function handleUndoDelete() {
+    const dir = componentDir.trim();
+    const deleted = deletions.at(-1);
+    if (!deleted || restoring) return;
+    setRestoring(true);
+    try {
+      const res = await fetch('/__caweb/attributes/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ componentDir: dir, restoreToken: deleted.token }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatus(`Undo error: ${data.error}`);
+        return;
+      }
+      const history = (deletedAttributesByDir.get(dir) || []).filter((entry) => entry.token !== deleted.token);
+      deletedAttributesByDir.set(dir, history);
+      setDeletions(history);
+      setExistingAttrs(data.attributes);
+      setAttributeOrder(data.order);
+      setExistingDefaults(data.defaults);
+      emitAttributesUpdated(dir, data.attributes, data.defaults, data.order, instanceId.current);
+      setStatus(`Restored "${deleted.key}" and its story overrides.`);
+    } catch (error) {
+      setStatus(`Undo error: ${error.message}`);
+    } finally {
+      setRestoring(false);
     }
-    const nextAttrs = data.attributes || {};
-    setExistingAttrs(nextAttrs);
-    setExistingDefaults(data.defaults || {});
-    emitAttributesUpdated(componentDir, nextAttrs);
-    resetForm(nextAttrs);
-    setStatus(`Removed "${selectedKey}" from ${componentDir}`);
   }
 
   async function handleGenerateSchema() {
@@ -364,7 +547,7 @@ function AttributeBuilderPanel() {
   }
 
   const isEditingRootAttrs = selectedKey === ROOT_ATTRS_KEY;
-  const attrKeys = Object.keys(existingAttrs).filter((k) => k !== 'attrs');
+  const attrKeys = getOrderedAttributeKeys(existingAttrs, attributeOrder);
   const selectedIndex = attrKeys.indexOf(selectedKey);
 
   let previewText = '';
@@ -414,6 +597,9 @@ function AttributeBuilderPanel() {
         <button type="button" onClick={() => resetForm()}>
           Clear
         </button>
+        <button type="button" onClick={handleUndoDelete} disabled={!deletions.length || restoring}>
+          Undo Delete
+        </button>
         <button type="button" onClick={handleGenerateSchema}>
           Regenerate Schema
         </button>
@@ -428,6 +614,7 @@ function AttributeBuilderPanel() {
           </a>
         )}
         {status && <small style={{ width: '100%' }}>{status}</small>}
+        {previewError && <small role="status" style={{ width: '100%', color: '#b42318' }}>Controls preview: {previewError}</small>}
       </div>
 
       <fieldset style={{ ...fieldsetStyle, gridColumn: '1 / -1' }}>
@@ -487,14 +674,14 @@ function AttributeBuilderPanel() {
       </fieldset>
 
       {isEditingRootAttrs ? (
-        <HtmlAttrsSection form={form} update={update} />
+        <HtmlAttrsSection form={form} update={update} attrKeys={attrKeys} />
       ) : (
         <>
           <CoreControlSection form={form} update={update} />
           <OptionsAndConditionSection form={form} update={update} attrKeys={attrKeys} />
           <ValidationSection form={form} update={update} />
           <DiviMappingSection form={form} update={update} />
-          <HtmlAttrsSection form={form} update={update} />
+          <HtmlAttrsSection form={form} update={update} attrKeys={attrKeys} />
         </>
       )}
 
@@ -508,35 +695,23 @@ function AttributeBuilderPanel() {
         }}
       >
         <legend style={legendStyle}>Generated Output Preview</legend>
-        <div style={{ display: 'flex', gap: 6 }}>
+        <div style={previewTabsStyle}>
           <button
             type="button"
             onClick={() => setPreviewTab('attributes')}
-            style={{ fontWeight: previewTab === 'attributes' ? 700 : 400 }}
+            style={previewTabButtonStyle(previewTab === 'attributes')}
           >
             attributes.json
           </button>
           <button
             type="button"
             onClick={() => setPreviewTab('defaults')}
-            style={{ fontWeight: previewTab === 'defaults' ? 700 : 400 }}
+            style={previewTabButtonStyle(previewTab === 'defaults')}
           >
             default-attributes.json
           </button>
         </div>
-        <pre
-          style={{
-            margin: 0,
-            padding: 8,
-            flex: '1 1 auto',
-            minHeight: 160,
-            background: '#f6f8fa',
-            border: '1px solid #d9dee3',
-            borderRadius: 4,
-            fontSize: 11,
-            overflow: 'auto',
-          }}
-        >
+        <pre style={previewPreStyle}>
           {previewText}
         </pre>
       </fieldset>
@@ -545,6 +720,7 @@ function AttributeBuilderPanel() {
 }
 
 addons.register(ADDON_ID, () => {
+  registerControlsPreviewPanel();
   addons.add(PANEL_ID, {
     type: types.PANEL,
     title: () => <AttributeBuilderTitle />,

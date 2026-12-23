@@ -257,11 +257,12 @@ function PanelPopoutButton() {
   );
 }
 
-function SplitContextMenu() {
+function SplitContextMenu({ targetDocument = document, onOpenSplit, onDockBack }) {
   const api = useStorybookApi();
   const [menu, setMenu] = useState(null);
 
   useEffect(() => {
+    const targetWindow = targetDocument.defaultView || window;
     const handleContextMenu = (e) => {
       const btn = e.target?.closest?.('button[role="tab"], [id^="tabbutton-"]');
       if (!btn) return;
@@ -278,10 +279,10 @@ function SplitContextMenu() {
 
       const itemCount = targets.length + 1;
       setMenu({
-        x: Math.min(e.clientX, window.innerWidth - MENU_OFFSET_X),
+        x: Math.min(e.clientX, targetWindow.innerWidth - MENU_OFFSET_X),
         y: Math.min(
           e.clientY,
-          window.innerHeight - (itemCount * MENU_ROW_HEIGHT + MENU_BASE_HEIGHT)
+          targetWindow.innerHeight - (itemCount * MENU_ROW_HEIGHT + MENU_BASE_HEIGHT)
         ),
         source,
         targets,
@@ -293,19 +294,19 @@ function SplitContextMenu() {
       if (e.key === 'Escape') closeMenu();
     };
 
-    document.addEventListener('contextmenu', handleContextMenu);
-    document.addEventListener('click', closeMenu);
-    document.addEventListener('keydown', handleKeyDown);
+    targetDocument.addEventListener('contextmenu', handleContextMenu);
+    targetDocument.addEventListener('click', closeMenu);
+    targetDocument.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('contextmenu', handleContextMenu);
-      document.removeEventListener('click', closeMenu);
-      document.removeEventListener('keydown', handleKeyDown);
+      targetDocument.removeEventListener('contextmenu', handleContextMenu);
+      targetDocument.removeEventListener('click', closeMenu);
+      targetDocument.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [targetDocument]);
 
   if (!menu) return null;
 
-  return (
+  return createPortal(
     <div
       role="menu"
       onClick={(e) => e.stopPropagation()}
@@ -316,15 +317,19 @@ function SplitContextMenu() {
         type="button"
         role="menuitem"
         onClick={() => {
-          addons.getChannel().emit(OPEN_POPOUT_EVENT, {
-            panelId: menu.source.id,
-            label: menu.source.label,
-          });
+          if (onDockBack) {
+            onDockBack(menu.source.id);
+          } else {
+            addons.getChannel().emit(OPEN_POPOUT_EVENT, {
+              panelId: menu.source.id,
+              label: menu.source.label,
+            });
+          }
           setMenu(null);
         }}
         style={contextMenuItemStyle}
       >
-        ↗ Pop out “{menu.source.label}”
+        {onDockBack ? `↙ Dock “${menu.source.label}”` : `↗ Pop out “${menu.source.label}”`}
       </button>
       {menu.targets.length > 0 && (
         <>
@@ -345,7 +350,8 @@ function SplitContextMenu() {
                 };
                 writeSavedSplit(next);
                 addons.getChannel().emit(OPEN_SPLIT_EVENT, next);
-                api.setSelectedPanel(PANEL_ID);
+                if (onOpenSplit) onOpenSplit(next);
+                else api.setSelectedPanel(PANEL_ID);
                 setMenu(null);
               }}
               style={contextMenuItemStyle}
@@ -355,7 +361,8 @@ function SplitContextMenu() {
           ))}
         </>
       )}
-    </div>
+    </div>,
+    targetDocument.body
   );
 }
 
@@ -394,6 +401,7 @@ function PopoutManager() {
   const api = useStorybookApi();
   const popupRef = useRef(null);
   const activePopoutRef = useRef(null);
+  const openedSplitInPopoutRef = useRef(false);
   const didEnsurePanelOnBootRef = useRef(false);
   const [popout, setPopout] = useState(null);
   const [selectedPanel, setSelectedPanel] = useState('');
@@ -437,6 +445,7 @@ function PopoutManager() {
       const includeSplit = currentSplit.open || panelId === PANEL_ID;
       popupRef.current = popup;
       activePopoutRef.current = panelId;
+      openedSplitInPopoutRef.current = false;
       setSelectedPanel(panelId);
 
       if (panelId === PANEL_ID) {
@@ -466,13 +475,13 @@ function PopoutManager() {
     const cleanupClosed = () => {
       if (!activePopoutRef.current) return;
       const panelId = resolvePopoutSelection(
-        getPopoutPanels(api, popout.includeSplit),
+        getPopoutPanels(api, popout.includeSplit || openedSplitInPopoutRef.current),
         activePopoutRef.current
       );
       activePopoutRef.current = null;
       popupRef.current = null;
       setPopout(null);
-      restoreDocked(panelId, popout.restoreSplit);
+      restoreDocked(panelId, popout.restoreSplit || openedSplitInPopoutRef.current);
     };
 
     const timer = window.setInterval(() => {
@@ -499,7 +508,7 @@ function PopoutManager() {
 
   if (!popout?.container) return null;
 
-  const panels = getPopoutPanels(api, popout.includeSplit);
+  const panels = getPopoutPanels(api, popout.includeSplit || openedSplitInPopoutRef.current);
   const visiblePanel = resolvePopoutSelection(panels, selectedPanel);
 
   const dockBack = () => {
@@ -510,7 +519,7 @@ function PopoutManager() {
     }
     popupRef.current = null;
     setPopout(null);
-    restoreDocked(targetPanelId, popout.restoreSplit);
+    restoreDocked(targetPanelId, popout.restoreSplit || openedSplitInPopoutRef.current);
   };
 
   const selectPanel = (panelId) => {
@@ -527,6 +536,19 @@ function PopoutManager() {
   return createPortal(
     <CacheProvider value={popout.cache}>
       <div style={panelRootStyle}>
+        <SplitContextMenu
+          targetDocument={popout.popup.document}
+          onOpenSplit={() => {
+            activePopoutRef.current = PANEL_ID;
+            openedSplitInPopoutRef.current = true;
+            setSelectedPanel(PANEL_ID);
+            popout.popup.document.title = `${PANEL_TITLE} — Storybook`;
+          }}
+          onDockBack={(panelId) => {
+            activePopoutRef.current = panelId;
+            dockBack();
+          }}
+        />
         {panels.length > 0 ? (
           <PopoutTabs panels={panels} selectedPanel={visiblePanel} onSelect={selectPanel} onDockBack={dockBack} />
         ) : (

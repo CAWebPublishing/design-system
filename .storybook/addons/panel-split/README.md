@@ -20,7 +20,7 @@ Restart Storybook and hard-refresh (`Cmd+Shift+R` / `Ctrl+Shift+R`) after changi
 
 ## Usage
 
-1. **Open a split view.** Right-click any panel tab button (`button[role="tab"]` or `[id^="tabbutton-"]`) and choose a second panel under `Split with…`. Storybook reveals the **Split View** tab and switches straight to it.
+1. **Open a split view.** Right-click a panel tab (for example, **Attribute Builder** or **Controls**) in the docked panel or popup, then choose a second panel under `Split with…`. **Split View** opens in the same window.
 2. **Pop out any panel.** Select a panel and click the `↗` button next to Storybook's panel docking control, or right-click its tab and select `↗ Pop out "…"`. This also works for **Split View**. Allow popups for `localhost:<SB_DEV_PORT>` if the browser blocks the first click. The docked panel is hidden while the popup is open.
 3. **Switch panels in the popup.** Use the Storybook-style tabs to switch between available panels, including an open **Split View**. Panels stay mounted while you switch tabs.
 4. **Dock back or close.** Click the `↙` button (or close the popup window) to return the selected panel to Storybook. Inside the docked **Split View** tab, click `×` to set `open: false`, hide the tab again, and switch back to the left pane's tab.

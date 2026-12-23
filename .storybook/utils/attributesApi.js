@@ -1,13 +1,17 @@
 // .storybook/utils/attributesApi.js
 import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { validateClassnames } from './classnameRules.js';
+import { validateAttributeRequirements } from './attributeRequirements.js';
+import { prepareStoryAttributeCleanup } from './storyAttributeCleanup.js';
 
 const ALLOWED_ROOTS = [
   path.resolve('src/components'),
   path.resolve('src/semantics'),
 ];
+const STORY_ROOTS = [path.resolve('src'), path.resolve('storybook-pages')];
 
 const VALID_TYPES = new Set(['string', 'number', 'boolean', 'array', 'object']);
 const VALID_IF_OPERATORS = new Set(['eq', 'neq', 'truthy', 'exists', 'includes']);
@@ -41,9 +45,99 @@ function readJsonFile(filePath) {
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
 }
 
-function writeJsonFile(filePath, data) {
+function readOrderedJsonFile(filePath) {
+  if (!fs.existsSync(filePath)) return { data: {}, order: [], original: null };
+  const text = fs.readFileSync(filePath, 'utf8');
+  const data = JSON.parse(text);
+  const order = [];
+  let depth = 0;
+  let stringStart = -1;
+  let escaped = false;
+  let expectingKey = false;
+  let keyStart = -1;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text[i];
+    if (stringStart !== -1) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') {
+        if (keyStart !== -1) {
+          order.push(JSON.parse(text.slice(keyStart, i + 1)));
+          keyStart = -1;
+          expectingKey = false;
+        }
+        stringStart = -1;
+      }
+    } else if (char === '"') {
+      stringStart = i;
+      if (depth === 1 && expectingKey) keyStart = i;
+    } else if (char === '{' || char === '[') {
+      depth += 1;
+      if (depth === 1 && char === '{') expectingKey = true;
+    } else if (char === '}' || char === ']') {
+      depth -= 1;
+    } else if (char === ',' && depth === 1) {
+      expectingKey = true;
+    }
+  }
+  return { data, order, original: text };
+}
+
+function getStoredOrder(data, preferred = [], { pinAttrsFirst = false } = {}) {
+  const keys = [...new Set([...preferred, ...Object.keys(data)])]
+    .filter((key) => typeof key === 'string' && Object.prototype.hasOwnProperty.call(data, key));
+  if (pinAttrsFirst && Object.prototype.hasOwnProperty.call(data, 'attrs')) {
+    return ['attrs', ...keys.filter((key) => key !== 'attrs')];
+  }
+  return keys;
+}
+
+function formatOrderedJsonFile(data, order) {
+  const entries = getStoredOrder(data, order).flatMap((key) => {
+    const value = JSON.stringify(data[key], null, 2);
+    return value === undefined ? [] : [`  ${JSON.stringify(key)}: ${value.replace(/\n/g, '\n  ')}`];
+  });
+  return entries.length ? `{\n${entries.join(',\n')}\n}\n` : '{}\n';
+}
+
+function writeOrderedJsonFile(filePath, data, order) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`);
+  fs.writeFileSync(filePath, formatOrderedJsonFile(data, order));
+}
+
+function applyDeletionChanges(changes) {
+  const attempted = [];
+  try {
+    for (const change of changes) {
+      const current = fs.existsSync(change.path) ? fs.readFileSync(change.path, 'utf8') : null;
+      if (current !== change.original) {
+        throw new Error(`${change.path} changed during the operation; retry.`);
+      }
+    }
+    for (const change of changes) {
+      attempted.push(change);
+      fs.writeFileSync(change.path, change.content);
+    }
+  } catch (error) {
+    const failures = [];
+    for (const change of attempted.reverse()) {
+      try {
+        const current = fs.existsSync(change.path) ? fs.readFileSync(change.path, 'utf8') : null;
+        if (current === change.original) continue;
+        if (current !== change.content) {
+          failures.push(`${change.path} changed while restoring`);
+        } else if (change.original === null) {
+          fs.unlinkSync(change.path);
+        } else {
+          fs.writeFileSync(change.path, change.original);
+        }
+      } catch (restoreError) {
+        failures.push(`${change.path}: ${restoreError.message}`);
+      }
+    }
+    throw new Error(`${error.message}${failures.length ? `; could not restore: ${failures.join('; ')}` : ''}`);
+  }
 }
 
 function readBody(req) {
@@ -61,56 +155,6 @@ function readBody(req) {
     });
     req.on('error', reject);
   });
-}
-
-function reorderObjectKeys(source, orderedKeys, { pinAttrsFirst = false } = {}) {
-  const next = {};
-  if (pinAttrsFirst && Object.prototype.hasOwnProperty.call(source, 'attrs')) {
-    next.attrs = source.attrs;
-  }
-  for (const key of orderedKeys) {
-    if (key === 'attrs' && pinAttrsFirst) continue;
-    if (Object.prototype.hasOwnProperty.call(source, key)) {
-      next[key] = source[key];
-    }
-  }
-  for (const key of Object.keys(source)) {
-    if (!Object.prototype.hasOwnProperty.call(next, key)) {
-      next[key] = source[key];
-    }
-  }
-  return next;
-}
-
-function sortAndRenumberAttributes(attrs, defaults, { trustKeyOrder = false } = {}) {
-  const entries = Object.entries(attrs).filter(([k]) => k !== 'attrs');
-
-  const ordered = trustKeyOrder
-    ? entries
-    : entries
-        .map(([key, def], index) => {
-          const raw = Number(def?.priority);
-          const priority =
-            Number.isFinite(raw) && raw > 0 ? raw : Number.MAX_SAFE_INTEGER;
-          return { key, def, priority, index };
-        })
-        .sort((a, b) => a.priority - b.priority || a.index - b.index)
-        .map(({ key, def }) => [key, def]);
-
-  const nextAttrs = {};
-  if (Object.prototype.hasOwnProperty.call(attrs, 'attrs')) {
-    nextAttrs.attrs = attrs.attrs;
-  }
-
-  const nextDefaults = {};
-  ordered.forEach(([key, def], idx) => {
-    nextAttrs[key] = { ...def, priority: idx + 1 };
-    if (Object.prototype.hasOwnProperty.call(defaults, key)) {
-      nextDefaults[key] = defaults[key];
-    }
-  });
-
-  return { nextAttrs, nextDefaults };
 }
 
 function validateAttrsObject(attrs, { root = false, attributeKeys = [] } = {}) {
@@ -144,14 +188,9 @@ function validateAttrsObject(attrs, { root = false, attributeKeys = [] } = {}) {
   return null;
 }
 
-function validateDefinition(definition) {
-  if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
-    return 'Attribute definition must be an object.';
-  }
-  const displayLabel = definition.label ?? definition.name;
-  if (typeof displayLabel !== 'string' || !displayLabel.trim()) {
-    return 'label (or name) must be a non-empty string.';
-  }
+function validateDefinition(key, definition) {
+  const requiredErrors = validateAttributeRequirements(key, definition);
+  if (requiredErrors.length > 0) return requiredErrors[0];
   if (definition.type !== undefined && !VALID_TYPES.has(definition.type)) {
     return 'type must be one of: string, number, boolean, array, object.';
   }
@@ -244,6 +283,8 @@ function validateDefinition(definition) {
 }
 
 export function registerAttributesMiddleware(app) {
+  const deletedAttributes = new Map();
+
   app.get('/__caweb/attributes', (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
@@ -259,8 +300,10 @@ export function registerAttributesMiddleware(app) {
         return;
       }
 
+      const { data: attributes, order } = readOrderedJsonFile(path.join(dir, 'attributes.json'));
       sendJson(res, 200, {
-        attributes: readJsonFile(path.join(dir, 'attributes.json')),
+        attributes,
+        order: order.filter((key) => key !== 'attrs'),
         defaults: readJsonFile(path.join(dir, 'default-attributes.json')),
       });
     } catch (err) {
@@ -292,7 +335,7 @@ export function registerAttributesMiddleware(app) {
 
       const attrsPath = path.join(dir, 'attributes.json');
       const defaultsPath = path.join(dir, 'default-attributes.json');
-      const attrs = readJsonFile(attrsPath);
+      const { data: attrs, order: storedOrder } = readOrderedJsonFile(attrsPath);
       const defaults = readJsonFile(defaultsPath);
 
       if (rootAttrs !== undefined) {
@@ -309,23 +352,27 @@ export function registerAttributesMiddleware(app) {
           }
           attrs.attrs = rootAttrs;
         }
-        const reordered = reorderObjectKeys(attrs, [], { pinAttrsFirst: true });
-        writeJsonFile(attrsPath, reordered);
-        sendJson(res, 200, { ok: true, key: 'attrs', attributes: reordered, defaults });
+        const order = getStoredOrder(attrs, storedOrder, { pinAttrsFirst: true });
+        writeOrderedJsonFile(attrsPath, attrs, order);
+        sendJson(res, 200, { ok: true, key: 'attrs', attributes: attrs, defaults, order: order.filter((item) => item !== 'attrs') });
         return;
       }
 
-      if (typeof key !== 'string' || !key.trim() || key === 'attrs') {
-        sendJson(res, 400, { error: 'A valid non-reserved attribute key is required.' });
-        return;
-      }
-
-      const validationError = validateDefinition(definition);
+      const validationError = validateDefinition(key, definition);
       if (validationError) {
         sendJson(res, 400, { error: validationError });
         return;
       }
 
+      if (previousKey && !Object.prototype.hasOwnProperty.call(attrs, previousKey)) {
+        sendJson(res, 409, { error: `Attribute "${previousKey}" no longer exists.` });
+        return;
+      }
+      if (key !== previousKey && Object.prototype.hasOwnProperty.call(attrs, key)) {
+        sendJson(res, 409, { error: `Attribute "${key}" already exists.` });
+        return;
+      }
+      let order = storedOrder;
       if (previousKey && previousKey !== key) {
         if (Array.isArray(attrs.attrs?.classnames)) {
           attrs.attrs.classnames = attrs.attrs.classnames.map((rule) =>
@@ -336,16 +383,19 @@ export function registerAttributesMiddleware(app) {
         }
         delete attrs[previousKey];
         delete defaults[previousKey];
+        order = order.map((item) => item === previousKey ? key : item);
       }
 
-      attrs[key] = definition;
-      defaults[key] = defaultValue;
+      const savedDefinition = !previousKey && definition.priority === undefined
+        ? { ...definition, priority: Object.keys(attrs).filter((item) => item !== 'attrs').length + 1 }
+        : definition;
+      Object.defineProperty(attrs, key, { value: savedDefinition, enumerable: true, configurable: true, writable: true });
+      Object.defineProperty(defaults, key, { value: defaultValue, enumerable: true, configurable: true, writable: true });
+      order = getStoredOrder(attrs, [...order, key], { pinAttrsFirst: true });
+      writeOrderedJsonFile(attrsPath, attrs, order);
+      writeOrderedJsonFile(defaultsPath, defaults, order);
 
-      const { nextAttrs, nextDefaults } = sortAndRenumberAttributes(attrs, defaults);
-      writeJsonFile(attrsPath, nextAttrs);
-      writeJsonFile(defaultsPath, nextDefaults);
-
-      sendJson(res, 200, { ok: true, key, attributes: nextAttrs, defaults: nextDefaults });
+      sendJson(res, 200, { ok: true, key, attributes: attrs, defaults, order: order.filter((item) => item !== 'attrs') });
     } catch (err) {
       sendJson(res, 500, { error: err.message });
     }
@@ -367,20 +417,13 @@ export function registerAttributesMiddleware(app) {
 
       const attrsPath = path.join(dir, 'attributes.json');
       const defaultsPath = path.join(dir, 'default-attributes.json');
-      const reorderedAttrs = reorderObjectKeys(readJsonFile(attrsPath), order, {
-        pinAttrsFirst: true,
-      });
-      const reorderedDefaults = reorderObjectKeys(readJsonFile(defaultsPath), order);
-      const { nextAttrs, nextDefaults } = sortAndRenumberAttributes(
-        reorderedAttrs,
-        reorderedDefaults,
-        { trustKeyOrder: true }
-      );
+      const { data: attrs, order: storedOrder } = readOrderedJsonFile(attrsPath);
+      const defaults = readJsonFile(defaultsPath);
+      const nextOrder = getStoredOrder(attrs, [...order, ...storedOrder], { pinAttrsFirst: true });
+      writeOrderedJsonFile(attrsPath, attrs, nextOrder);
+      writeOrderedJsonFile(defaultsPath, defaults, nextOrder);
 
-      writeJsonFile(attrsPath, nextAttrs);
-      writeJsonFile(defaultsPath, nextDefaults);
-
-      sendJson(res, 200, { ok: true, attributes: nextAttrs, defaults: nextDefaults });
+      sendJson(res, 200, { ok: true, attributes: attrs, defaults, order: nextOrder.filter((item) => item !== 'attrs') });
     } catch (err) {
       sendJson(res, 500, { error: err.message });
     }
@@ -402,8 +445,13 @@ export function registerAttributesMiddleware(app) {
 
       const attrsPath = path.join(dir, 'attributes.json');
       const defaultsPath = path.join(dir, 'default-attributes.json');
-      const attrs = readJsonFile(attrsPath);
-      const defaults = readJsonFile(defaultsPath);
+      const { data: attrs, order, original: originalAttrs } = readOrderedJsonFile(attrsPath);
+      const { data: defaults, original: originalDefaults } = readOrderedJsonFile(defaultsPath);
+
+      if (!Object.prototype.hasOwnProperty.call(attrs, key)) {
+        sendJson(res, 404, { error: `Attribute "${key}" does not exist.` });
+        return;
+      }
 
       if (Array.isArray(attrs.attrs?.classnames) &&
           attrs.attrs.classnames.some((rule) => rule && typeof rule === 'object' && rule.attr === key)) {
@@ -411,16 +459,89 @@ export function registerAttributesMiddleware(app) {
         return;
       }
 
+      const isRoot = key === 'attrs';
+      const definition = attrs[key];
+      const hasDefault = !isRoot && Object.prototype.hasOwnProperty.call(defaults, key);
+      const defaultValue = defaults[key];
+      let storyChanges;
+      try {
+        storyChanges = isRoot ? [] : prepareStoryAttributeCleanup(dir, STORY_ROOTS, key);
+      } catch (error) {
+        sendJson(res, 409, { error: error.message });
+        return;
+      }
+
       delete attrs[key];
-      delete defaults[key];
+      if (!isRoot) delete defaults[key];
 
-      const { nextAttrs, nextDefaults } = sortAndRenumberAttributes(attrs, defaults, {
-        trustKeyOrder: true,
+      const nextOrder = getStoredOrder(attrs, order, { pinAttrsFirst: true });
+      const changes = [
+        ...storyChanges,
+        { path: attrsPath, original: originalAttrs, content: formatOrderedJsonFile(attrs, nextOrder) },
+        ...(hasDefault ? [{ path: defaultsPath, original: originalDefaults, content: formatOrderedJsonFile(defaults, nextOrder) }] : []),
+      ];
+      applyDeletionChanges(changes);
+      const restoreToken = randomUUID();
+      deletedAttributes.set(restoreToken, { dir, key, definition, hasDefault, defaultValue, order, storyChanges });
+
+      sendJson(res, 200, {
+        ok: true, attributes: attrs, defaults, order: nextOrder.filter((item) => item !== 'attrs'),
+        restoreToken,
+        updatedStories: storyChanges.map((change) => path.relative(process.cwd(), change.path)),
       });
-      writeJsonFile(attrsPath, nextAttrs);
-      writeJsonFile(defaultsPath, nextDefaults);
+    } catch (err) {
+      sendJson(res, 500, { error: err.message });
+    }
+  });
 
-      sendJson(res, 200, { ok: true, attributes: nextAttrs, defaults: nextDefaults });
+  app.post('/__caweb/attributes/restore', async (req, res) => {
+    try {
+      const { componentDir, restoreToken } = await readBody(req);
+      const deleted = deletedAttributes.get(restoreToken);
+      if (!componentDir || !restoreToken) {
+        sendJson(res, 400, { error: 'componentDir and restoreToken are required.' });
+        return;
+      }
+      if (!deleted || path.resolve(componentDir) !== deleted.dir) {
+        sendJson(res, 404, { error: 'Deletion history is unavailable for this directory.' });
+        return;
+      }
+      const { dir, key, definition, hasDefault, defaultValue, order, storyChanges } = deleted;
+      const attrsPath = path.join(dir, 'attributes.json');
+      const defaultsPath = path.join(dir, 'default-attributes.json');
+      const { data: attrs, order: currentOrder, original: originalAttrs } = readOrderedJsonFile(attrsPath);
+      const { data: defaults, original: originalDefaults } = readOrderedJsonFile(defaultsPath);
+      if (Object.prototype.hasOwnProperty.call(attrs, key) ||
+          (hasDefault && Object.prototype.hasOwnProperty.call(defaults, key))) {
+        sendJson(res, 409, { error: `Cannot restore "${key}" because it already exists.` });
+        return;
+      }
+      for (const change of storyChanges) {
+        const current = fs.existsSync(change.path) ? fs.readFileSync(change.path, 'utf8') : null;
+        if (current !== change.content) {
+          sendJson(res, 409, { error: `Cannot restore "${key}" because ${change.path} changed after deletion.` });
+          return;
+        }
+      }
+      Object.defineProperty(attrs, key, { value: definition, enumerable: true, configurable: true, writable: true });
+      if (hasDefault) {
+        Object.defineProperty(defaults, key, { value: defaultValue, enumerable: true, configurable: true, writable: true });
+      }
+      const nextOrder = currentOrder.filter((item) => item !== key);
+      const originalIndex = order.indexOf(key);
+      const nextNeighbor = order.slice(originalIndex + 1).find((item) => nextOrder.includes(item));
+      const previousNeighbor = order.slice(0, originalIndex).reverse().find((item) => nextOrder.includes(item));
+      const insertAt = nextNeighbor ? nextOrder.indexOf(nextNeighbor)
+        : previousNeighbor ? nextOrder.indexOf(previousNeighbor) + 1 : nextOrder.length;
+      nextOrder.splice(insertAt, 0, key);
+      const restoredOrder = getStoredOrder(attrs, nextOrder, { pinAttrsFirst: true });
+      applyDeletionChanges([
+        ...storyChanges.map((change) => ({ path: change.path, original: change.content, content: change.original })),
+        { path: attrsPath, original: originalAttrs, content: formatOrderedJsonFile(attrs, restoredOrder) },
+        ...(hasDefault ? [{ path: defaultsPath, original: originalDefaults, content: formatOrderedJsonFile(defaults, restoredOrder) }] : []),
+      ]);
+      deletedAttributes.delete(restoreToken);
+      sendJson(res, 200, { ok: true, key, attributes: attrs, defaults, order: restoredOrder.filter((item) => item !== 'attrs') });
     } catch (err) {
       sendJson(res, 500, { error: err.message });
     }

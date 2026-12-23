@@ -32,14 +32,17 @@ Each rule has `when` and/or `notWhen` (a string, number, or boolean) and exactly
 
 ## Attribute Entry Keys (`attributes.json`)
 
+Each non-root attribute must have a non-whitespace object key (`attrKey`), label,
+and description. The special root `attrs` object is not an attribute entry.
+
 | Key | Type | Required | Description |
 | --- | --- | --- | --- |
-| `label` | `string` | Yes (or `name`) | Non-empty display label shown in Storybook Controls. |
-| `name` | `string` | Yes (or `label`) | Alternate display name matching Storybook's `argTypes.<key>.name`. |
+| `label` | `string` | Yes | Non-empty display label shown in Storybook Controls. |
+| `name` | `string` | No | Alternate display name matching Storybook's `argTypes.<key>.name`. |
 | `type` | `string` | No | One of `string`, `number`, `boolean`, `array`, or `object`. |
-| `priority` | `number` | No | Group sort order (`minimum: 1`), encoded with leading `\u200B` prefixes in `.storybook/utils/buildArgTypes.js`. |
+| `priority` | `number` | No | Controls sort order (`minimum: 1`), encoded with leading `\u200B` prefixes in `.storybook/utils/buildArgTypes.js`. Independent of the attribute's position in the file. |
 | `category` | `string` | No | Controls group heading (mapped to `table.category`). |
-| `description` | `string` | No | Help text displayed in Storybook Controls and ArgTypes tables. |
+| `description` | `string` | Yes | Non-empty help text displayed in Storybook Controls and ArgTypes tables. |
 | `required` | `boolean` | No | Marks the attribute itself as required. |
 | `control` | `string \| object \| false` | No | Control string override, `{ type, accept, labels, max, min, presetColors, step }`, or `false`. |
 | `options` | `array` | No | Finite list of allowed values for choice controls. |

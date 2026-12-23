@@ -1,0 +1,11 @@
+{
+  "panel": {
+    "title": "SCSS Builder",
+    "defaultDir": "src/components/panel"
+  },
+  "layout": {
+    "wideBreakpoint": 820,
+    "editorWidth": 300
+  },
+  "previewDelayMs": 500
+}

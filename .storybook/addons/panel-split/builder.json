@@ -26,6 +26,7 @@
   "knownLabels": {
     "caweb/attribute-builder/panel": "Attribute Builder",
     "caweb/element-builder/panel": "Element Builder",
+    "caweb/scss-builder/panel": "SCSS Builder",
     "storybook/controls/panel": "Controls",
     "storybook/actions/panel": "Actions",
     "storybook/interactions/panel": "Interactions",

@@ -3,6 +3,12 @@ import builderConfig from './builder.json';
 
 export const ROOT_ATTRS_KEY = '__root_attrs__';
 
+export function getOrderedAttributeKeys(attributes = {}, order = []) {
+  return [...new Set([...order, ...Object.keys(attributes)])]
+    .filter((key) => typeof key === 'string' && key !== 'attrs' &&
+      Object.prototype.hasOwnProperty.call(attributes, key));
+}
+
 export const KNOWN_KEYS = new Set([
   'label',
   'name',
@@ -179,6 +185,11 @@ export function createEmptyForm(
     extraDiviFields: {},
     extraFields: {},
   };
+}
+
+export function createNewAttributeForm(defaultCategory, attributes = {}) {
+  const priority = String(Object.keys(attributes).filter((key) => key !== 'attrs').length + 1);
+  return createEmptyForm(defaultCategory, priority);
 }
 
 export function rootAttrsToForm(rootAttrs, defaultCategory) {

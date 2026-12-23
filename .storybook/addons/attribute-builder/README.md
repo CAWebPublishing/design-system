@@ -2,7 +2,9 @@
 
 `.storybook/addons/attribute-builder/builder.json` drives the panel tab title (with a live count pill of non-root attributes), fallback paths, documentation links, automatic `control` -> `divi.type` mapping, section visibility, field placement, field order, labels, placeholders, default selections, and dropdown options rendered by `index.jsx`, `sections.jsx`, and `formModel.js` [0.1.13].
 
-After saving (`POST`), reordering (`PUT`), or deleting (`DELETE`) an attribute, `index.jsx` emits `caweb/attributes/updated` with `{ componentDir, attributes }` so **Element Builder** refreshes its content and tag binding key suggestions automatically [0.1.13].
+After loading, saving (`POST`), reordering (`PUT`), restoring, or deleting (`DELETE`) an attribute, `index.jsx` emits `caweb/attributes/updated` with the component directory, attributes, defaults, and saved order so open builders targeting that directory stay synchronized. Other directories are not switched. Unsaved edits are preserved if another panel removes the selected attribute.
+
+Shared event names and form styles live in [`../shared/events.js`](../shared/events.js) and [`../shared/styles.js`](../shared/styles.js).
 
 Because `builder.json` is imported into Storybook's manager bundle, restart Storybook and hard-refresh the browser tab (`Cmd+Shift+R` / `Ctrl+Shift+R`) after editing it [0.1.13].
 
@@ -70,6 +72,34 @@ Configures individual form inputs keyed by their internal state name in `formMod
 
 Adding a non-empty `options` array to any field entry automatically renders it as a `<select>` dropdown in `sections.jsx` [0.1.13]. If an existing attribute holds a saved value outside that list, `renderField()` adds a temporary `<option>` so the saved value stays visible and intact on save [0.1.13].
 
+Attribute key, label, and description are marked with a red asterisk before the label, are
+required, and cannot contain only whitespace. Root `attrs` editing does not
+require these fields.
+The conditional **Target arg** dropdown lists all attributes in their current
+order, including changes made in another open Attribute Builder for the same
+directory. Moving an attribute changes its position in the file without changing
+its priority; Controls continue to sort by priority. Choose **Custom target arg**
+to enter a value outside that list.
+New attributes start with an empty key and a placeholder.
+Unsaved edits preview in the current story's Controls, and changes to a default
+value update the canvas. Category changes regroup Controls immediately,
+including clearing a category to remove its group. Priority edits reorder
+Controls without saving. The Controls panel subscribes to draft-preview events
+so these updates also render in Split View. Invalid intermediate input leaves the last valid
+preview visible. Clear the form or switch attributes to discard the preview.
+The Controls **Update story** action saves cleared colors as empty strings so
+previously saved colors do not reappear after a reload.
+Deleting an attribute also removes its static `args` and `argTypes` overrides
+from related stories. Rendering code is left unchanged. If a related story has
+dynamic overrides that cannot be inspected safely, deletion stops with a
+message so those overrides can be updated manually first.
+**Undo Delete** restores a deleted attribute, its default, and its removed
+story overrides, while retaining subsequent changes to other attributes.
+Undo stops without changing files if the key already exists or a rewritten
+story has changed since deletion. Deletion history is available only for the
+current Storybook session; restarting the server or refreshing the manager
+clears it.
+
 | Property | Type | Used By | Description |
 | --- | --- | --- | --- |
 | `section` | `string` | All fields | Optional section key (`core`, `options`, `condition`, `validation`, `divi`, or `attrs`) that moves the field into that fieldset [0.1.13]. |
@@ -93,4 +123,4 @@ Keep server-side validation aligned when adding values to constrained fields [0.
 - `control` (any non-empty string, `false`, or `{ type, labels, ... }` object) and `diviType` (any non-empty string) accept open values in both files, so new dropdown options only need to be added to `builder.json` [0.1.13].
 - Providing `labelsText` alongside `optionsText` writes `control: { type, labels }` with `options` at the top level of the attribute entry.
 - `diviD4Name` accepts one or more comma-separated snake_case keys (storing a single string or `string[]`), and pairing it with `diviD4Expand` saves `{ name, expand }` (`VALID_D4_OBJECT_KEYS` / `ALLOWED_D4_OBJECT_KEYS`) [0.1.13].
-- `attrsClassnamesText` accepts plain class names one per line or a JSON array mixing strings and conditional rule objects. Root rules use `attr` to identify their controlling attribute; attribute rules use their owning attribute. See `schemas/README.md` for the rule format. Selecting **Edit: root attrs (component root)** saves or deletes component-root `attrs` while keeping `attrs` pinned first and regular attribute keys sorted and renumbered `1..N`.
+- The `attrs.classnames` editor shares **Add Class**, **Static** / **Conditional** types, equal-to / not-equal-to operators, and text, number, or boolean condition values with Element Builder. Root rules select a controlling attribute; individual attribute rules use their owning attribute. Conditional outputs support `{{value}}`. Existing static strings, rule arrays, `template` outputs, and combined conditions remain editable without changing their format. Incomplete rules show validation errors and cannot be saved. See `schemas/README.md` for the rule format. Selecting **Edit: root attrs (component root)** saves or deletes component-root `attrs` while keeping `attrs` pinned first and preserving attribute order and priorities.

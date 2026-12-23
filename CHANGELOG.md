@@ -5,6 +5,12 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 ## [Unreleased]
 
 ### Added
+- Order-preserving SCSS Builder nesting for structured rule edits, including descendant selectors, combinators, and pseudo states, without merging earlier parent blocks.
+- Explicit Element Builder metadata binding for inherited classes, IDs, and styles independently of content or HTML attribute bindings, including file-control metadata.
+- Shared Element Builder enforcement module with content/tag binding compatibility checks in the panel and save middleware, documented binding expectations, and safe draft preview filtering.
+- Shared static and conditional class editor in Attribute Builder and Element Builder.
+- Undo Delete for attributes and elements, including deletions already saved.
+- SCSS Builder with structured and full-text stylesheet editing, unsaved canvas preview, and conflict-aware saves.
 - Repository-wide GitHub Copilot instructions for Sass, Storybook validation, builds, and changelog conventions.
 - `Panel` component scaffold under `src/components/panel/` with its stylesheet wired into the main entry [0.1.11].
 - Env-driven Storybook dev launcher (`scripts/start-storybook.js`) reading `SB_DEV_PORT` and `SB_DEV_HOST` from `.env` and `.env.local` while setting `CI: 'true'` and `BROWSER: 'none'` (filtering out the legacy `--no-open` flag removed in Storybook 11).
@@ -18,6 +24,20 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 - Layout, override, search, breadcrumb, and expanded card SCSS modules organized with `scss-docs` blocks, plus repo docs and `.gitignore` [0.1.11].
 
 ### Changed
+- Default SCSS Builder rule selection to a read-only parent block with blank nested-rule fields, while keeping parent edits available through a secondary action.
+- Stack SCSS Builder declaration Property, Value, and `!important` on separate rows.
+- Name new SCSS Builder documentation sections after the loaded component and selector or enclosing at-rule (`caweb-<component>-<description>`), using numeric suffixes only to avoid collisions.
+- Filter Element Builder HTML attribute suggestions by the current rendered tag, while keeping global suggestions shared and custom attributes editable.
+- Make Element Builder's bound tag value read-only; edit the value in Controls instead.
+- Show bound attribute classnames and IDs as read-only in Element Builder while preserving editable local classes.
+- Remove deleted attributes from static story args and argTypes overrides.
+- Leave new Attribute Builder keys empty and show the placeholder instead.
+- Preview Attribute Builder edits in Controls and the story canvas.
+- Preserve attribute priorities when moving, saving, or deleting attributes.
+- Mark required Attribute Builder fields with a red asterisk before the label.
+- Require an attribute key, label, and description in Attribute Builder and attribute schema validation.
+- Match the SCSS Builder's editable output pane to the other builders' responsive preview layout.
+- Centralized shared Storybook builder event names and form styles without changing their behavior.
 - Added Storybook-style panel tabs to popout windows, docking whichever panel is selected.
 - Added a shared popout button beside Storybook's panel docking control for the selected panel, including Split View.
 - Added a temporary instruction not to modify files in `src/components/`.
@@ -33,7 +53,7 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 - Element Builder now links the `attrs.classnames` editor to the conditional rules documentation.
 - Element Builder classnames editing now supports static classes and JSON conditional rule objects, preserving mixed rules in load/save flows and validating rule syntax.
 - Support conditional class-name rules in attribute metadata, Storybook builders and previews, and Divi output.
-- Extended `scripts/generate-attributes-schema.js` and `.storybook/utils/attributesApi.js` for `attrs` (`classnames`, `id`, `style`), `divi.type`, `divi.group`, `divi.d4` (`string`, `string[]`, or `{ name, expand }`), `name`, optional `type`, and object or `false` `control` values, with `sortAndRenumberAttributes()` keeping root `attrs` pinned first and regular keys ordered and numbered `1..N` across `POST`, `PUT`, and `DELETE` [0.1.11].
+- Extended `scripts/generate-attributes-schema.js` and `.storybook/utils/attributesApi.js` for `attrs` (`classnames`, `id`, `style`), `divi.type`, `divi.group`, `divi.d4` (`string`, `string[]`, or `{ name, expand }`), `name`, optional `type`, and object or `false` `control` values, keeping root `attrs` pinned first [0.1.11].
 - Externalized `controlToDiviType` into `.storybook/addons/attribute-builder/builder.json` and `layout` (`wideBreakpoint`, `treeWidth`, `selectedWidth`) plus `commonHtmlAttrs` into `.storybook/addons/element-builder/builder.json`.
 - Updated `.storybook/addons/attribute-builder/builder.json` and `formModel.js` to use generic `attrs` placeholders (`component`, `component-default`, `component-id`), default new attributes' `priority` to the next 1-based index, nest `{ type, labels }` inside `control` with top-level `options`, and switch `defaultValueText` to the boolean toggle only when `control` is `boolean` [0.1.11].
 - Updated `.storybook/addons/element-builder/index.jsx` to preserve spaces while typing via `classnamesDraft`, place action buttons in the top bar alongside Attribute Builder, stack panes vertically when side-docked, and lay out **Element Tree**, **Selected Element**, and flex-growing **Generated Output Preview** on a single non-wrapping row when bottom-docked.
@@ -45,6 +65,16 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 - Updated `package.json` metadata, exports, and build scripts for `0.1.0`, and removed tracked `.DS_Store` files [0.1.11].
 
 ### Fixed
+- Provide explicit Webpack loader identities for dynamic Storybook SCSS rules to prevent missing-ident compilation errors.
+- Apply unsaved SCSS Builder changes without saving by replacing independently loaded target stylesheets and maintaining draft stylesheet order during hot reload.
+- Preserve focus while typing classnames in Attribute Builder by keeping the field component stable across edits.
+- Persist cleared color controls when using Storybook's Update story action.
+- Re-render Controls for unsaved Attribute Builder category and priority edits, including in Split View.
+- Clear removed categories in Attribute Builder's live Controls preview.
+- Synchronize loaded attributes and deletions between matching Attribute Builder panels.
+- Use Storybook preview hooks consistently in decorators to avoid mixed-hook errors.
+- Show the Split View context menu above the toolbar and on popout tabs.
+- Show all conditional Target arg choices in attribute order across open Attribute Builder panels, while allowing custom values.
 - Keep unsaved Element Builder changes in the Storybook live preview when multiple builder panels are mounted.
 - Render extra HTML attributes on elements in the live preview.
 - Preserve Storybook panel styles in popout windows, including styles generated after switching split panes.

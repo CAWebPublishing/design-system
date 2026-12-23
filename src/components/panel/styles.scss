@@ -2,3 +2,15 @@
 
 // scss-docs-start caweb-panel
 // scss-docs-end caweb-panel
+
+// scss-docs-start caweb-panel-card-card-header-options-btn
+.card {
+  .card-header {
+    .options {
+      .btn {
+        border-color: var(--bs-border-color-translucent, $border-color);
+      }
+    }
+  }
+}
+// scss-docs-end caweb-panel-card-card-header-options-btn

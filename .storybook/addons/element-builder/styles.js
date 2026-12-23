@@ -5,9 +5,17 @@ import {
   inputStyle,
   fieldsetStyle,
   legendStyle,
-} from '../attribute-builder/styles.js';
+} from '../shared/styles.js';
 
 export { formStyle, fieldStyle, inputStyle, fieldsetStyle, legendStyle };
+export {
+  panelsRowStyle,
+  sidePaneStyle,
+  previewPaneStyle,
+  previewTabsStyle,
+  previewTabButtonStyle,
+  previewPreStyle,
+} from '../shared/styles.js';
 
 export const fullRowStyle = {
   gridColumn: '1 / -1',
@@ -39,32 +47,6 @@ export const livePreviewLabelStyle = {
   fontSize: 12,
   marginLeft: 'auto',
 };
-
-export const panelsRowStyle = (isWide) => ({
-  gridColumn: '1 / -1',
-  display: 'flex',
-  flexDirection: isWide ? 'row' : 'column',
-  flexWrap: 'nowrap',
-  alignItems: isWide ? 'stretch' : 'start',
-  gap: 10,
-  width: '100%',
-  minWidth: 0,
-});
-
-export const sidePaneStyle = (isWide, width) => ({
-  ...fieldsetStyle,
-  flex: isWide ? `0 0 ${width}px` : 'none',
-  width: isWide ? width : '100%',
-});
-
-export const previewPaneStyle = (isWide) => ({
-  ...fieldsetStyle,
-  flex: isWide ? '1 1 0%' : 'none',
-  width: isWide ? 'auto' : '100%',
-  minWidth: 0,
-  display: 'flex',
-  flexDirection: 'column',
-});
 
 export const treeListStyle = {
   display: 'grid',
@@ -133,25 +115,4 @@ export const extraAttrValueInputStyle = {
 
 export const errorTextStyle = {
   color: '#c92a2a',
-};
-
-export const previewTabsStyle = {
-  display: 'flex',
-  gap: 6,
-};
-
-export const previewTabButtonStyle = (isActive) => ({
-  fontWeight: isActive ? 700 : 400,
-});
-
-export const previewPreStyle = {
-  margin: 0,
-  padding: 8,
-  flex: '1 1 auto',
-  minHeight: 160,
-  background: '#f6f8fa',
-  border: '1px solid #d9dee3',
-  borderRadius: 4,
-  fontSize: 11,
-  overflow: 'auto',
 };

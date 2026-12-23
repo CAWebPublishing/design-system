@@ -85,6 +85,10 @@
     "category": "Header",
     "description": "Toggle to open the button link in a new tab.",
     "control": "boolean",
+    "if": {
+      "arg": "showButton",
+      "eq": true
+    },
     "divi": {
       "type": "toggle",
       "d4": "button_target"
@@ -93,8 +97,9 @@
   "titleHeadingLevel": {
     "label": "Heading Level",
     "type": "string",
-    "priority": 7,
+    "priority": 13,
     "category": "Header Design",
+    "description": "Here you can choose the heading size for the panel title.",
     "options": [
       "h1",
       "h2",
@@ -119,8 +124,9 @@
   "titleAlign": {
     "label": "Heading Alignment",
     "type": "string",
-    "priority": 8,
+    "priority": 14,
     "category": "Header Design",
+    "description": "Here you can choose the alignment for the panel heading.",
     "options": [
       "left",
       "center",
@@ -141,8 +147,9 @@
   "titleColor": {
     "label": "Heading Color",
     "type": "string",
-    "priority": 9,
+    "priority": 15,
     "category": "Header Design",
+    "description": "Here you can define a custom heading color for the title.",
     "control": "color",
     "divi": {
       "d4": "heading_text_color"

@@ -1,46 +1,110 @@
 {
+  "attrs": {
+    "classnames": "card"
+  },
   "layout": {
-    "label": "Style",
+    "label": "Card Style",
     "type": "string",
     "priority": 1,
     "category": "Style",
     "description": "Here you can choose the style in which to display the card.",
     "options": [
-      "none",
       "default",
       "standout",
-      "standout highlight",
       "overstated",
       "understated"
     ],
     "control": {
       "type": "select",
       "labels": {
-        "none": "None",
         "default": "Default",
         "standout": "Standout",
-        "standout highlight": "Standout Highlight",
         "overstated": "Overstated",
-        "understated": "Understated"
+        "understated": "Understated",
+        "custom": "Custom"
       }
     },
     "divi": {
       "d4": "card_layout"
     }
   },
+  "showImage": {
+    "label": "Include Image",
+    "type": "boolean",
+    "priority": 3,
+    "category": "Style",
+    "description": "Toggle to include or exclude the image for this card.",
+    "control": "boolean",
+    "divi": {
+      "type": "toggle"
+    }
+  },
+  "image": {
+    "label": "Featured Image",
+    "type": "object",
+    "priority": 5,
+    "category": "Style",
+    "description": "This image will be used as the main image for this card.",
+    "control": "file",
+    "attrs": {
+      "classnames": [
+        "card-image-top"
+      ]
+    },
+    "if": {
+      "arg": "showImage",
+      "eq": true
+    },
+    "divi": {
+      "type": "upload",
+      "d4": "featured_image"
+    }
+  },
+  "showTitle": {
+    "label": "Include Header",
+    "type": "boolean",
+    "priority": 2,
+    "category": "Header",
+    "description": "Toggle to include or exclude the header for this card.",
+    "control": "boolean",
+    "divi": {
+      "type": "toggle",
+      "d4": "include_header"
+    }
+  },
   "title": {
     "label": "Heading",
     "type": "string",
-    "priority": 2,
+    "priority": 6,
     "category": "Header",
     "description": "Here you can enter a header title for the card.",
-    "control": "text"
+    "control": "text",
+    "attrs": {
+      "classnames": [
+        "card-title"
+      ]
+    },
+    "if": {
+      "arg": "showTitle",
+      "eq": true
+    }
+  },
+  "content": {
+    "label": "Content",
+    "type": "string",
+    "priority": 6,
+    "category": "Body",
+    "description": "Here you can create the content that will be used within the card.",
+    "control": "text",
+    "divi": {
+      "type": "richtext"
+    }
   },
   "showButton": {
-    "label": "Read More Button",
+    "label": "Button",
     "type": "boolean",
-    "priority": 3,
-    "category": "Header",
+    "priority": 7,
+    "category": "Body",
     "description": "Toggle to include or exclude a button in the card.",
     "control": "boolean",
     "divi": {
@@ -51,8 +115,8 @@
   "buttonLinkText": {
     "label": "Button Text",
     "type": "string",
-    "priority": 4,
-    "category": "Header",
+    "priority": 8,
+    "category": "Body",
     "description": "Here you can enter the text that will be used for the button.",
     "control": "text",
     "if": {
@@ -66,8 +130,8 @@
   "buttonLinkUrl": {
     "label": "Button Link",
     "type": "string",
-    "priority": 5,
-    "category": "Header",
+    "priority": 9,
+    "category": "Body",
     "description": "Here you can enter the URL that the button will link to.",
     "control": "text",
     "if": {
@@ -78,23 +142,39 @@
       "d4": "button_link"
     }
   },
-  "buttonLinkTarget": {
-    "label": "Open in New Tab",
+  "showFooter": {
+    "label": "Footer",
     "type": "boolean",
-    "priority": 6,
-    "category": "Header",
-    "description": "Toggle to open the button link in a new tab.",
+    "priority": 10,
+    "category": "Footer",
+    "description": "Toggle to include or exclude the footer for this card.",
     "control": "boolean",
     "divi": {
       "type": "toggle",
-      "d4": "button_target"
+      "d4": "include_footer"
+    }
+  },
+  "footer": {
+    "label": "Footer Text",
+    "type": "string",
+    "priority": 11,
+    "category": "Footer",
+    "description": "Here you can enter a footer title for the card.",
+    "control": "text",
+    "if": {
+      "arg": "showFooter",
+      "eq": true
+    },
+    "divi": {
+      "d4": "footer_text"
     }
   },
   "titleHeadingLevel": {
     "label": "Heading Level",
     "type": "string",
-    "priority": 7,
+    "priority": 12,
     "category": "Header Design",
+    "description": "Here you can choose the heading size for the header title.",
     "options": [
       "h1",
       "h2",
@@ -112,51 +192,53 @@
         "h5": "H5"
       }
     },
+    "if": {
+      "arg": "showTitle",
+      "eq": true
+    },
     "divi": {
       "d4": "heading_size"
     }
   },
-  "titleAlign": {
-    "label": "Heading Alignment",
-    "type": "string",
-    "priority": 8,
-    "category": "Header Design",
-    "options": [
-      "left",
-      "center",
-      "right"
-    ],
-    "control": {
-      "type": "select",
-      "labels": {
-        "left": "Left",
-        "center": "Center",
-        "right": "Right"
-      }
-    },
-    "divi": {
-      "d4": "heading_align"
-    }
-  },
   "titleColor": {
-    "label": "Heading Color",
+    "label": "Text Color",
     "type": "string",
-    "priority": 9,
+    "priority": 13,
     "category": "Header Design",
+    "description": "Here you can define a custom text color.",
     "control": "color",
+    "if": {
+      "arg": "showTitle",
+      "eq": true
+    },
     "divi": {
       "d4": "heading_text_color"
     }
   },
-  "content": {
-    "label": "Content",
+  "contentBgColor": {
+    "label": "Background",
     "type": "string",
-    "priority": 10,
-    "category": "Body",
-    "description": "Here you can create the content that will be used within the card.",
-    "control": "text",
+    "priority": 14,
+    "category": "Body Background",
+    "description": "Select a background color for the cards body",
+    "control": "color",
     "divi": {
-      "type": "richtext"
+      "d4": "card_color"
+    }
+  },
+  "footerColor": {
+    "label": "Text Color",
+    "type": "string",
+    "priority": 15,
+    "category": "Footer Design",
+    "description": "Here you can define a custom text color.",
+    "control": "color",
+    "if": {
+      "arg": "showFooter",
+      "eq": true
+    },
+    "divi": {
+      "d4": "footer_color"
     }
   }
 }

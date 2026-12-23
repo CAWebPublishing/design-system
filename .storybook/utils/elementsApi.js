@@ -4,10 +4,11 @@ import path from 'node:path';
 import {
   collectClassnameExpressions,
   conditionExpression,
-  validateElementClassnames,
-  validateVisibilityRule,
 } from './classnameRules.js';
 import { interpolatedTextExpression } from './interpolation.js';
+import { boundTagExpression, getMetadataBindingKey, validateHtmlAttrName, validateNode } from '../addons/element-builder/enforcement.js';
+
+export { validateNode };
 
 const ALLOWED_ROOTS = [
   path.resolve('src/components'),
@@ -29,15 +30,6 @@ const VOID_TAGS = new Set([
   'source',
   'track',
   'wbr',
-]);
-
-const RESERVED_HTML_ATTRS = new Set([
-  'class',
-  'classname',
-  'id',
-  'style',
-  'data-bind',
-  'data-tag-bind',
 ]);
 
 const BOOLEAN_HTML_ATTRS = new Set([
@@ -75,8 +67,6 @@ const REACT_ATTR_MAP = {
   usemap: 'useMap',
 };
 
-const VALID_TAG_RE = /^[a-z][a-z0-9-]*$/;
-const VALID_ATTR_NAME_RE = /^[a-zA-Z_:][a-zA-Z0-9_.:-]*$/;
 const INTERPOLATION_RE = /\{\{\s*([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\}\}/g;
 const SINGLE_INTERPOLATION_RE = /^\{\{\s*([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\}\}$/;
 
@@ -157,90 +147,10 @@ function formatStyleObject(styleObj) {
     .join('; ');
 }
 
-export function validateNode(node, nodePath = 'root', attributeKeys) {
-  if (!node || typeof node !== 'object' || Array.isArray(node)) {
-    return `${nodePath} must be an object.`;
-  }
-  if (typeof node.tag !== 'string' || !VALID_TAG_RE.test(node.tag.trim())) {
-    return `${nodePath}.tag must be a lowercase HTML tag name.`;
-  }
-  if (node.tagBind !== undefined && typeof node.tagBind !== 'string') {
-    return `${nodePath}.tagBind must be a string.`;
-  }
-  if (node.classBind !== undefined && typeof node.classBind !== 'string') {
-    return `${nodePath}.classBind must be a string.`;
-  }
-  const visibilityError = validateVisibilityRule(node.visibility, attributeKeys);
-  if (visibilityError) return `${nodePath}.${visibilityError}`;
-  if (node.attrs !== undefined) {
-    if (!node.attrs || typeof node.attrs !== 'object' || Array.isArray(node.attrs)) {
-      return `${nodePath}.attrs must be an object.`;
-    }
-    if (
-      node.attrs.classnames !== undefined &&
-      !Array.isArray(node.attrs.classnames) &&
-      typeof node.attrs.classnames !== 'string'
-    ) {
-      return `${nodePath}.attrs.classnames must be a string or array.`;
-    }
-    if (node.attrs.classnames !== undefined) {
-      const classnamesError = validateElementClassnames(node.attrs.classnames, node.classBind, node.bind, attributeKeys);
-      if (classnamesError) {
-        return `${nodePath}.attrs.classnames ${classnamesError}`;
-      }
-    }
-    if (node.attrs.id !== undefined && typeof node.attrs.id !== 'string') {
-      return `${nodePath}.attrs.id must be a string.`;
-    }
-    if (
-      node.attrs.style !== undefined &&
-      (!node.attrs.style || typeof node.attrs.style !== 'object' || Array.isArray(node.attrs.style))
-    ) {
-      return `${nodePath}.attrs.style must be an object.`;
-    }
-  }
-  if (node.htmlAttrs !== undefined) {
-    if (
-      !node.htmlAttrs ||
-      typeof node.htmlAttrs !== 'object' ||
-      Array.isArray(node.htmlAttrs)
-    ) {
-      return `${nodePath}.htmlAttrs must be an object.`;
-    }
-    for (const [rawName, rawVal] of Object.entries(node.htmlAttrs)) {
-      const name = rawName.trim();
-      if (!name) continue;
-      if (!VALID_ATTR_NAME_RE.test(name)) {
-        return `${nodePath}.htmlAttrs contains invalid attribute name "${name}".`;
-      }
-      if (RESERVED_HTML_ATTRS.has(name.toLowerCase())) {
-        return `${nodePath}.htmlAttrs cannot use reserved attribute "${name}". Use the dedicated field instead.`;
-      }
-      if (
-        rawVal !== null &&
-        rawVal !== undefined &&
-        !['string', 'number', 'boolean'].includes(typeof rawVal)
-      ) {
-        return `${nodePath}.htmlAttrs["${name}"] must be a string, number, or boolean.`;
-      }
-    }
-  }
-  if (node.children !== undefined) {
-    if (!Array.isArray(node.children)) {
-      return `${nodePath}.children must be an array.`;
-    }
-    for (let i = 0; i < node.children.length; i += 1) {
-      const childErr = validateNode(node.children[i], `${nodePath}.children[${i}]`, attributeKeys);
-      if (childErr) return childErr;
-    }
-  }
-  return null;
-}
-
 function formatHtmlAttrPart(rawName, rawVal) {
   const name = rawName.trim();
   const lower = name.toLowerCase();
-  if (!name || RESERVED_HTML_ATTRS.has(lower)) return null;
+  if (!name || validateHtmlAttrName(name)) return null;
 
   if (BOOLEAN_HTML_ATTRS.has(lower)) {
     const normalized = String(rawVal ?? '').trim().toLowerCase();
@@ -256,7 +166,7 @@ function formatHtmlAttrPart(rawName, rawVal) {
 function formatJsxHtmlAttr(rawName, rawVal) {
   const name = rawName.trim();
   const lower = name.toLowerCase();
-  if (!name || RESERVED_HTML_ATTRS.has(lower)) return null;
+  if (!name || validateHtmlAttrName(name)) return null;
   const jsxName = toReactAttrName(name);
 
   if (BOOLEAN_HTML_ATTRS.has(lower)) {
@@ -292,26 +202,27 @@ function formatJsxHtmlAttr(rawName, rawVal) {
   return `${jsxName}=${JSON.stringify(strVal)}`;
 }
 
-export function renderNodeToHtml(node, depth = 0) {
+export function renderNodeToHtml(node, depth = 0, attributes = {}) {
   const indent = '  '.repeat(depth);
   const tag = node.tag.trim().toLowerCase();
   const attrs = node.attrs || {};
+  const inheritedAttrs = attributes[getMetadataBindingKey(node)]?.attrs || {};
   const attrParts = [];
 
-  const classList = Array.isArray(attrs.classnames)
-    ? attrs.classnames.filter((c) => typeof c === 'string' && c.trim())
-    : typeof attrs.classnames === 'string' && attrs.classnames.trim()
-      ? [attrs.classnames.trim()]
-      : [];
+  const classList = [attrs.classnames, inheritedAttrs.classnames].flatMap((classnames) =>
+    Array.isArray(classnames) ? classnames.filter((c) => typeof c === 'string' && c.trim())
+      : typeof classnames === 'string' && classnames.trim() ? [classnames.trim()] : []);
 
   if (classList.length > 0) {
     attrParts.push(`class="${escapeAttr(classList.join(' '))}"`);
   }
-  if (typeof attrs.id === 'string' && attrs.id.trim()) {
-    attrParts.push(`id="${escapeAttr(attrs.id.trim())}"`);
+  const resolvedId = inheritedAttrs.id || attrs.id;
+  if (typeof resolvedId === 'string' && resolvedId.trim()) {
+    attrParts.push(`id="${escapeAttr(resolvedId.trim())}"`);
   }
-  if (attrs.style && typeof attrs.style === 'object') {
-    const inlineStyle = formatStyleObject(attrs.style);
+  const mergedStyle = { ...(inheritedAttrs.style || {}), ...(attrs.style || {}) };
+  if (Object.keys(mergedStyle).length > 0) {
+    const inlineStyle = formatStyleObject(mergedStyle);
     if (inlineStyle) {
       attrParts.push(`style="${escapeAttr(inlineStyle)}"`);
     }
@@ -340,7 +251,7 @@ export function renderNodeToHtml(node, depth = 0) {
     lines.push(`${indent}  ${escapeHtml(text)}`);
   }
   for (const child of children) {
-    lines.push(renderNodeToHtml(child, depth + 1));
+    lines.push(renderNodeToHtml(child, depth + 1, attributes));
   }
   lines.push(`${indent}</${tag}>`);
   return lines.join('\n');
@@ -368,13 +279,14 @@ function renderNodeToJsx(
   if (tagBindKey && !VOID_TAGS.has(fallbackTag)) {
     jsxTag = `Tag${tagBindings.length}`;
     tagBindings.push(
-      `const ${jsxTag} = /^[a-z][a-z0-9-]*$/.test(String(values.${tagBindKey} || '').trim().toLowerCase()) ? String(values.${tagBindKey}).trim().toLowerCase() : ${JSON.stringify(fallbackTag)};`
+      `const ${jsxTag} = ${boundTagExpression(fallbackTag, tagBindKey)};`
     );
   }
 
   const attrs = node.attrs || {};
   const bindKey = typeof node.bind === 'string' && node.bind.trim() ? node.bind.trim() : '';
-  const boundDef = bindKey && attributes[bindKey] ? attributes[bindKey] : null;
+  const metadataKey = getMetadataBindingKey(node);
+  const boundDef = metadataKey && attributes[metadataKey] ? attributes[metadataKey] : null;
   const rootAttrs = isRoot && attributes.attrs && typeof attributes.attrs === 'object'
     ? attributes.attrs
     : null;
@@ -382,12 +294,12 @@ function renderNodeToJsx(
   const classExprs = [
     ...collectClassnameExpressions(rootAttrs?.classnames, null),
     ...collectClassnameExpressions(attrs.classnames, node.classBind?.trim() || bindKey || null, { interpolateStatic: true }),
-    ...collectClassnameExpressions(boundDef?.attrs?.classnames, bindKey || null),
+    ...collectClassnameExpressions(boundDef?.attrs?.classnames, metadataKey || null),
   ];
 
   if (isRoot) {
     for (const [attrKey, def] of Object.entries(attributes)) {
-      if (attrKey === 'attrs' || attrKey === bindKey) continue;
+      if (attrKey === 'attrs' || attrKey === bindKey || attrKey === metadataKey) continue;
       if (def?.attrs?.classnames) {
         classExprs.push(
           ...collectClassnameExpressions(def.attrs.classnames, attrKey)
@@ -402,7 +314,7 @@ function renderNodeToJsx(
     jsxProps.push(`className={[${classExprs.join(', ')}].filter(Boolean).join(' ')}`);
   }
 
-  const resolvedId = attrs.id || boundDef?.attrs?.id || rootAttrs?.id || '';
+  const resolvedId = boundDef?.attrs?.id || attrs.id || rootAttrs?.id || '';
   if (resolvedId) {
     jsxProps.push(`id={${JSON.stringify(resolvedId)}}`);
   }
@@ -568,7 +480,7 @@ export function registerElementsMiddleware(app) {
       const attributes = readJsonSafe(path.join(dir, 'attributes.json'));
       const attributeKeys = getAttributeKeys(attributes);
       for (let i = 0; i < elements.length; i += 1) {
-        const err = validateNode(elements[i], `elements[${i}]`, attributeKeys);
+        const err = validateNode(elements[i], `elements[${i}]`, attributes);
         if (err) {
           sendJson(res, 400, { error: err });
           return;
@@ -579,7 +491,7 @@ export function registerElementsMiddleware(app) {
       const elementsPath = path.join(dir, 'elements.json');
       const htmlPath = path.join(dir, `${slug}.html`);
       const jsxPath = path.join(dir, `${slug}.jsx`);
-      const html = `${elements.map((el) => renderNodeToHtml(el)).join('\n')}\n`;
+      const html = `${elements.map((el) => renderNodeToHtml(el, 0, attributes)).join('\n')}\n`;
       const jsx = renderElementsToJsx(slug, elements, attributes);
 
       fs.writeFileSync(elementsPath, `${JSON.stringify(elements, null, 2)}\n`, 'utf8');

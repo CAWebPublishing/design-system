@@ -3,10 +3,10 @@ import React from 'react';
 import { addons, useEffect, useState } from 'storybook/preview-api';
 import { evaluateClassnames, matchesCondition } from '../../utils/classnameRules.js';
 import { interpolateWithArgs, resolveLiveHtmlAttrs } from './treeModel.js';
+import { getMetadataBindingKey, resolveTagName } from './enforcement.js';
+import { LIVE_PREVIEW_EVENT, LIVE_PREVIEW_CLEAR_EVENT, LIVE_PREVIEW_READY_EVENT } from '../shared/events.js';
 
-export const LIVE_PREVIEW_EVENT = 'caweb/element-builder/preview';
-export const LIVE_PREVIEW_CLEAR_EVENT = 'caweb/element-builder/preview-clear';
-export const LIVE_PREVIEW_READY_EVENT = 'caweb/element-builder/preview-ready';
+export { LIVE_PREVIEW_EVENT, LIVE_PREVIEW_CLEAR_EVENT, LIVE_PREVIEW_READY_EVENT } from '../shared/events.js';
 
 const VOID_TAGS = new Set([
   'area',
@@ -25,18 +25,6 @@ const VOID_TAGS = new Set([
   'wbr',
 ]);
 
-const VALID_TAG_RE = /^[a-z][a-z0-9-]*$/;
-
-function resolveTagName(fallbackTag, dynamicValue) {
-  const fallback = String(fallbackTag || 'div').trim().toLowerCase();
-  const candidate =
-    typeof dynamicValue === 'string' ? dynamicValue.trim().toLowerCase() : '';
-  if (!candidate || !VALID_TAG_RE.test(candidate) || VOID_TAGS.has(candidate)) {
-    return fallback;
-  }
-  return candidate;
-}
-
 function renderLiveNode(node, attributes = {}, values = {}, key = 'root', isRoot = false) {
   if (node.visibility && !matchesCondition(node.visibility, values)) return null;
   const tagBindKey =
@@ -49,7 +37,8 @@ function renderLiveNode(node, attributes = {}, values = {}, key = 'root', isRoot
   );
   const attrs = node.attrs || {};
   const bindKey = typeof node.bind === 'string' && node.bind.trim() ? node.bind.trim() : '';
-  const boundDef = bindKey && attributes[bindKey] ? attributes[bindKey] : null;
+  const metadataKey = getMetadataBindingKey(node);
+  const boundDef = metadataKey && attributes[metadataKey] ? attributes[metadataKey] : null;
   const rootAttrs =
     isRoot && attributes.attrs && typeof attributes.attrs === 'object'
       ? attributes.attrs
@@ -58,12 +47,12 @@ function renderLiveNode(node, attributes = {}, values = {}, key = 'root', isRoot
   const classes = [
     ...evaluateClassnames(rootAttrs?.classnames, values),
     ...evaluateClassnames(attrs.classnames, values, node.classBind?.trim() || bindKey || null, { interpolateStatic: true }),
-    ...evaluateClassnames(boundDef?.attrs?.classnames, values, bindKey || null),
+    ...evaluateClassnames(boundDef?.attrs?.classnames, values, metadataKey || null),
   ];
 
   if (isRoot) {
     for (const [attrKey, def] of Object.entries(attributes)) {
-      if (attrKey === 'attrs' || attrKey === bindKey) continue;
+      if (attrKey === 'attrs' || attrKey === bindKey || attrKey === metadataKey) continue;
       if (def?.attrs?.classnames) {
         classes.push(...evaluateClassnames(def.attrs.classnames, values, attrKey));
       }
@@ -79,7 +68,7 @@ function renderLiveNode(node, attributes = {}, values = {}, key = 'root', isRoot
     props.className = className;
   }
 
-  const resolvedId = attrs.id || boundDef?.attrs?.id || rootAttrs?.id || '';
+  const resolvedId = boundDef?.attrs?.id || attrs.id || rootAttrs?.id || '';
   if (resolvedId) {
     props.id = resolvedId;
   }
@@ -149,8 +138,8 @@ export function elementBuilderPreviewDecorator(Story, context) {
   }
 
   const mergedValues = {
-    ...(context.args || {}),
     ...(draft.args || {}),
+    ...(context.args || {}),
   };
 
   return (

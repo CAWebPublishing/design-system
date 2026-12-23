@@ -25,6 +25,26 @@
     "bind": "",
     "children": [
       {
+        "id": "el-ihk0t5y",
+        "tag": "img",
+        "tagBind": "",
+        "attrs": {
+          "classnames": [],
+          "id": "",
+          "style": {}
+        },
+        "htmlAttrs": {
+          "src": "{{image}}"
+        },
+        "text": "",
+        "bind": "",
+        "children": [],
+        "visibility": {
+          "attr": "showImage",
+          "when": true
+        }
+      },
+      {
         "id": "el-hd3get6",
         "tag": "div",
         "tagBind": "",
@@ -93,7 +113,11 @@
               "when": true
             }
           }
-        ]
+        ],
+        "visibility": {
+          "attr": "showTitle",
+          "when": true
+        }
       },
       {
         "id": "el-1ar49sc",
@@ -110,6 +134,26 @@
         "text": "{{content}}",
         "bind": "",
         "children": []
+      },
+      {
+        "id": "el-hg7un5v",
+        "tag": "div",
+        "tagBind": "",
+        "attrs": {
+          "classnames": [
+            "card-footer"
+          ],
+          "id": "",
+          "style": {}
+        },
+        "htmlAttrs": {},
+        "text": "",
+        "bind": "footer",
+        "children": [],
+        "visibility": {
+          "attr": "showFooter",
+          "when": true
+        }
       }
     ]
   }

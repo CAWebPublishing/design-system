@@ -1,6 +1,6 @@
 # Element Builder Configuration (`builder.json`)
 
-`.storybook/addons/element-builder/builder.json` configures the panel tab label, fallback component directory, responsive dock layout widths, autocomplete suggestions for extra HTML attributes, and the allowed tag list rendered by `index.jsx`. Visual styles live separately in `.storybook/addons/element-builder/styles.js` (re-exporting shared base form styles from `../attribute-builder/styles.js`).
+`.storybook/addons/element-builder/builder.json` configures the panel tab label, fallback component directory, responsive dock layout widths, autocomplete suggestions for extra HTML attributes, and the allowed tag list rendered by `index.jsx`. Visual styles live separately in `styles.js`, with shared form styles and event names in [`../shared/styles.js`](../shared/styles.js) and [`../shared/events.js`](../shared/events.js).
 
 Because `builder.json` is imported into Storybook's manager bundle, restart Storybook and hard-refresh the browser tab (`Cmd+Shift+R` / `Ctrl+Shift+R`) after editing it.
 
@@ -11,6 +11,7 @@ Because `builder.json` is imported into Storybook's manager bundle, restart Stor
   "panel": {},
   "layout": {},
   "commonHtmlAttrs": [],
+  "tagHtmlAttrs": {},
   "tags": []
 }
 ```
@@ -36,7 +37,8 @@ Controls how `ResizeObserver` switches between bottom-docked (single non-wrappin
 
 ### 3. `commonHtmlAttrs`
 
-Array of HTML and ARIA attribute names populating the `<datalist id="caweb-common-html-attrs">` autocomplete dropdown under **Extra HTML attributes**:
+Global HTML and common ARIA attribute suggestions shown for every tag under
+**Extra HTML attributes**:
 
 ```json
 "commonHtmlAttrs": [
@@ -48,19 +50,39 @@ Array of HTML and ARIA attribute names populating the `<datalist id="caweb-commo
   "aria-controls",
   "aria-hidden",
   "tabindex",
-  "type",
-  "href",
-  "target",
-  "rel",
-  "alt",
   "title"
 ]
 ```
 
-- Any valid HTML or `aria-*` / `data-*` attribute can still be typed manually even if omitted from `commonHtmlAttrs`.
+- Suggestions combine `commonHtmlAttrs` with `tagHtmlAttrs` for the selected
+  element's current rendered tag, removing duplicates. Changes to the fallback
+  tag or bound tag value in Controls update the suggestions immediately.
+- Each panel has its own autocomplete list, so Split View panels can suggest
+  attributes for different tags independently.
+- Any valid HTML or `aria-*` / `data-*` attribute can still be typed manually even
+  if it is not suggested. Changing tags does not remove existing attributes or
+  block saving custom or unsuggested attributes.
 - Reserved attributes (`class`, `id`, `style`, `data-bind`, `data-tag-bind`) are still validated and blocked by `validateHtmlAttrName()` so they stay managed by their dedicated fields.
 
-### 4. `tags`
+### 4. `tagHtmlAttrs`
+
+Tag-specific suggestions keyed by lowercase HTML tag name. Keep global
+attributes in `commonHtmlAttrs` and tag-specific attributes here:
+
+```json
+"tagHtmlAttrs": {
+  "a": ["href", "target", "rel", "download"],
+  "button": ["type", "disabled", "name", "value"],
+  "img": ["src", "alt", "width", "height"],
+  "ol": ["start", "reversed", "type"],
+  "li": ["value"]
+}
+```
+
+Tags without an entry show only the global suggestions. This map provides
+autocomplete suggestions, not a tag-specific validation allowlist.
+
+### 5. `tags`
 
 Array of `{ value, label }` entries populating the **Tag (fallback)** `<select>` dropdown for each node in the tree:
 
@@ -79,19 +101,103 @@ Array of `{ value, label }` entries populating the **Tag (fallback)** `<select>`
 ## Node Schema
 
 - `tag` — Fallback HTML tag string selected from `tags`.
-- `tagBind` — Attribute key for dynamic heading or wrapper tags, synced two-way with Controls via `useArgs()` and stored in `elements.json` without emitting a `data-tag-bind` attribute.
+- `tagBind` — Attribute key for dynamic heading or wrapper tags, read from Controls and stored in `elements.json` without emitting a `data-tag-bind` attribute. **Bound tag value** is read-only in Element Builder; change it in Controls.
 - `visibility` — Optional `{ "attr": "showButton", "when": true }` condition controlling whether the element and its children render. Use `notWhen` for inequality; comparisons use the same typed values as conditional classes.
 - `attrs` — Element-level `classnames` can contain static strings and conditional rule objects; `id` is a string and `style` is a plain object converted to kebab-case inline CSS in `.html`.
 - `classBind` — Default attribute key for element-level conditional classnames without their own `attr`. When unset, those rules use the content binding.
 - `htmlAttrs` — Extra non-reserved attributes supporting `{{attrKey}}` interpolation.
 - `bind` — Attribute key for dynamic inner content, synced two-way with Controls via `useArgs()` and stored in `elements.json` without emitting a `data-bind` attribute.
+- `metadataBind` — Optional attribute key for inheriting `attrs.classnames`, `attrs.id`, and `attrs.style` independently of content and HTML attribute bindings. When empty or absent, the content binding supplies metadata as before.
+- Classnames inherited through `metadataBind` (or `bind` when unset) are shown separately as read-only entries.
+  Additional element classes remain editable. An inherited ID is read-only and
+  takes precedence over a local ID while bound. Inherited styles are displayed
+  read-only; local styles can override individual properties. Removing the metadata
+  binding falls back to the content binding, or removes inherited values when there
+  is no content binding. Local values are preserved; inherited metadata is not
+  copied into the node.
 - `text` — Inner text, or fallback when the bound value is empty. Supports `{{attrKey}}` interpolation from Controls; generated static HTML retains the tokens.
+- Live element previews use current canvas arguments, including changes from Controls in Split View.
 - `children` — Nested child element nodes.
 
 When generating `<slug>.jsx` and rendering live preview, root-level and per-attribute `attrs.classnames` from `attributes.json` merge onto the root or bound element alongside `values.className`. Conditional rules are evaluated against their controlling attribute; all matching rules apply. See `schemas/README.md` for the format.
 
 The output preview follows the current story's Controls values, including when both panels are open in Split View.
 Unsaved element changes, including interpolated extra HTML attributes, also update the Storybook canvas while **Live preview** is enabled; disabling it or discarding changes restores the saved story.
+**Undo Delete** restores a deleted element and its children without reverting
+other edits. It can restore a deletion after saving; save again to persist the
+restoration. If its parent no longer exists, restore the parent first. Deletion
+history is available only until the Storybook manager is refreshed.
+
+## Enforcement and binding expectations
+
+[`enforcement.js`](./enforcement.js) is the shared entry point for Element
+Builder validation in the panel and the save middleware. It owns node validation,
+HTML attribute restrictions, binding compatibility, and draft preview filtering,
+and reuses the shared classname and visibility rule validators. Attribute Builder
+and SCSS Builder validation are unchanged.
+
+| Field | Expected binding |
+| --- | --- |
+| `bind` | An existing attribute producing string or number content. File, object, array, and boolean controls are not compatible with inner content. |
+| `tagBind` | An existing string attribute producing valid, non-void HTML tag names, such as `h2`, `section`, or `my-element`. All declared option values must also be compatible. |
+| `classBind` | An existing attribute used by conditional classes. Boolean attributes are allowed. |
+| `metadataBind` | Any existing attribute, including file, object, array, or boolean controls. This reads only its `attrs` metadata, not its value as content. Unknown keys block saving. |
+| `visibility.attr` | An existing attribute compared with a string, number, or boolean condition. Boolean attributes are allowed. |
+
+Declare the bound attribute's `type` in `attributes.json`. When it is absent,
+compatible text, color, select/radio, number, and range controls can supply an
+inferred type. Unknown keys, incompatible types or options, malformed nodes,
+invalid class/visibility rules, and invalid or reserved HTML attributes block
+saving, including saves sent directly to the middleware. Reserved HTML attributes
+are `class`, `className`, `id`, `style`, `data-bind`, and `data-tag-bind`; use their
+dedicated fields instead.
+
+The panel also checks current Controls values before saving. Missing, null, or
+empty bound values retain fallback behavior. Invalid bindings are omitted from
+draft previews, and the panel displays a validation error; correct the binding
+before saving. The server validates attribute definitions and declared options,
+not the current browser's Controls values.
+
+For example, bind a heading's content to a string `title` attribute, its tag to a
+string `titleHeadingLevel` attribute with options `["h1", "h2", "h3"]`, and its
+visibility to a boolean `showTitle` attribute. Do not bind a file-control `image`
+attribute as inner content: file/object sources need explicit source handling;
+nested placeholders such as `{{image.src}}` are not supported.
+
+**Bound tag value** is read-only in Element Builder and follows changes made in
+Controls, including Split View. The binding key and fallback tag remain editable.
+Inherited classnames and IDs are also read-only while bound; additional local
+classes remain editable, and unbinding restores any preserved local ID.
+
+## Explicit metadata binding
+
+Use **Metadata attribute key** when an element needs an attribute's classes, ID,
+or styles without using its value as inner content. This is useful for an image
+whose source is already assigned in **Extra HTML attributes**:
+
+```json
+{
+  "tag": "img",
+  "metadataBind": "image",
+  "htmlAttrs": { "src": "{{image}}" },
+  "attrs": { "classnames": ["local-image-class"] },
+  "children": []
+}
+```
+
+This inherits `attributes.image.attrs` while keeping source interpolation
+independent. Changing or removing `src` does not change the metadata binding.
+Placeholders in other HTML attributes do not implicitly inherit metadata.
+Conditional inherited classes use the metadata attribute's value, not the content
+attribute's value. Additional local classes remain editable, inherited IDs take
+precedence, and local styles override inherited styles property by property.
+
+An explicit metadata key replaces the content binding as the metadata source.
+Clear it to use content metadata again; if there is no content binding, clearing
+it removes the inherited metadata while preserving local fields and HTML
+attributes. These rules apply to live preview, HTML/JSX previews, and generated
+HTML/JSX. Existing nodes without `metadataBind` keep their content-based
+inheritance. File URLs and placeholder syntax are unchanged by this feature.
 
 ## Conditional classnames
 
@@ -117,4 +223,5 @@ Select an element and set **Visibility** to **Conditional**, then choose an attr
 
 - **Add semantic HTML tags (such as `figure`, `figcaption`, `main`, or `aside`):** append `{ "value": "figure", "label": "figure" }` objects to `tags`.
 - **Adjust when the panel collapses to stacked mode:** raise or lower `layout.wideBreakpoint` (for example, `720` on smaller laptop screens or `960` to give **Generated Output Preview** more minimum width).
-- **Add project-specific autocomplete attributes:** append strings like `"loading"`, `"decoding"`, or `"data-bs-toggle"` to `commonHtmlAttrs`.
+- **Add global autocomplete attributes:** append strings like `"data-bs-toggle"` to `commonHtmlAttrs`.
+- **Add tag-specific autocomplete attributes:** add names like `"loading"` or `"decoding"` to `tagHtmlAttrs.img`, or add an entry for another tag.

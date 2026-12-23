@@ -1,17 +1,10 @@
 // .storybook/addons/element-builder/treeModel.js
-import { collectClassnameExpressions, conditionExpression, evaluateClassnames, matchesCondition, validateElementClassnames, validateVisibilityRule } from '../../utils/classnameRules.js';
+import { collectClassnameExpressions, conditionExpression, evaluateClassnames, matchesCondition } from '../../utils/classnameRules.js';
 import { INTERPOLATION_RE, interpolateWithArgs, interpolatedTextExpression } from '../../utils/interpolation.js';
+import { boundTagExpression, getMetadataBindingKey, resolveTagName, validateHtmlAttrName } from './enforcement.js';
 
 export { interpolateWithArgs, interpolatedTextExpression } from '../../utils/interpolation.js';
-
-export const RESERVED_HTML_ATTRS = new Set([
-  'class',
-  'classname',
-  'id',
-  'style',
-  'data-bind',
-  'data-tag-bind',
-]);
+export { RESERVED_HTML_ATTRS, resolveTagName, validateHtmlAttrName, previewableElements } from './enforcement.js';
 
 const BOOLEAN_HTML_ATTRS = new Set([
   'checked',
@@ -48,7 +41,6 @@ const REACT_ATTR_MAP = {
   usemap: 'useMap',
 };
 
-const VALID_ATTR_NAME_RE = /^[a-zA-Z_:][a-zA-Z0-9_.:-]*$/;
 const SINGLE_INTERPOLATION_RE = /^\{\{\s*([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\}\}$/;
 
 export function getClassRuleOperator(rule) {
@@ -65,36 +57,6 @@ export function setClassRuleOperator(rule, operator) {
   };
 }
 
-export function previewableElements(nodes, attributeKeys) {
-  return nodes.map((node) => {
-    const classnames = node.attrs?.classnames;
-    const { visibility, ...rest } = node;
-    return {
-      ...rest,
-      ...(!validateVisibilityRule(visibility, attributeKeys) && visibility !== undefined ? { visibility } : {}),
-      attrs: {
-        ...node.attrs,
-        classnames: Array.isArray(classnames)
-          ? classnames.filter((rule) => !validateElementClassnames([rule], node.classBind, node.bind, attributeKeys))
-          : classnames,
-      },
-      children: previewableElements(node.children || [], attributeKeys),
-    };
-  });
-}
-
-export function validateHtmlAttrName(rawName) {
-  const name = String(rawName || '').trim();
-  if (!name) return null;
-  if (!VALID_ATTR_NAME_RE.test(name)) {
-    return `"${name}" is not a valid HTML attribute name.`;
-  }
-  if (RESERVED_HTML_ATTRS.has(name.toLowerCase())) {
-    return `"${name}" is reserved; use its dedicated field above.`;
-  }
-  return null;
-}
-
 export function makeNodeId() {
   return `el-${Math.random().toString(36).slice(2, 9)}`;
 }
@@ -104,6 +66,7 @@ export function createNode(tag = 'div') {
     id: makeNodeId(),
     tag,
     tagBind: '',
+    metadataBind: '',
     attrs: {
       classnames: [],
       id: '',
@@ -179,6 +142,28 @@ export function removeNode(nodes, targetId) {
     }));
 }
 
+export function restoreNode(nodes, deletion) {
+  const { node, parentId, index, beforeId, afterId } = deletion;
+  const ids = flattenTree([node]).map((row) => row.node.id);
+  if (ids.some((id) => findNode(nodes, id))) {
+    throw new Error('An element from the deleted subtree already exists.');
+  }
+  if (parentId && !findNode(nodes, parentId)) {
+    throw new Error('The deleted element’s parent no longer exists.');
+  }
+  const insert = (siblings) => {
+    const next = [...siblings];
+    const after = next.findIndex((sibling) => sibling.id === afterId);
+    const before = next.findIndex((sibling) => sibling.id === beforeId);
+    const position = after !== -1 ? after : before !== -1 ? before + 1 : Math.min(index, next.length);
+    next.splice(position, 0, node);
+    return next;
+  };
+  return parentId
+    ? updateNode(nodes, parentId, (parent) => ({ ...parent, children: insert(parent.children || []) }))
+    : insert(nodes);
+}
+
 export function moveSibling(nodes, targetId, offset) {
   const idx = nodes.findIndex((node) => node.id === targetId);
   if (idx !== -1) {
@@ -215,18 +200,6 @@ const VOID_TAGS = new Set([
   'track',
   'wbr',
 ]);
-
-const VALID_TAG_RE = /^[a-z][a-z0-9-]*$/;
-
-export function resolveTagName(fallbackTag, dynamicValue) {
-  const fallback = String(fallbackTag || 'div').trim().toLowerCase();
-  const candidate =
-    typeof dynamicValue === 'string' ? dynamicValue.trim().toLowerCase() : '';
-  if (!candidate || !VALID_TAG_RE.test(candidate) || VOID_TAGS.has(candidate)) {
-    return fallback;
-  }
-  return candidate;
-}
 
 function toPascalCase(slug = '') {
   return slug
@@ -351,15 +324,17 @@ export function previewHtml(nodes, args = {}, depth = 0, attributes = {}, isRoot
       const attrs = node.attrs || {};
       const parts = [];
       const bindKey = typeof node.bind === 'string' ? node.bind.trim() : '';
+      const metadataKey = getMetadataBindingKey(node);
+      const inheritedAttrs = attributes[metadataKey]?.attrs || {};
       const root = isRoot && index === 0;
       const classes = [
         ...evaluateClassnames(root ? attributes.attrs?.classnames : null, safeArgs),
         ...evaluateClassnames(attrs.classnames, safeArgs, node.classBind?.trim() || bindKey || null, { interpolateStatic: true }),
-        ...evaluateClassnames(attributes[bindKey]?.attrs?.classnames, safeArgs, bindKey || null),
+        ...evaluateClassnames(inheritedAttrs.classnames, safeArgs, metadataKey || null),
       ];
       if (root) {
         for (const [key, definition] of Object.entries(attributes)) {
-          if (key !== 'attrs' && key !== bindKey) {
+          if (key !== 'attrs' && key !== bindKey && key !== metadataKey) {
             classes.push(...evaluateClassnames(definition?.attrs?.classnames, safeArgs, key));
           }
         }
@@ -373,9 +348,14 @@ export function previewHtml(nodes, args = {}, depth = 0, attributes = {}, isRoot
           .replace(/"/g, '&quot;');
         parts.push(`class="${classValue}"`);
       }
-      if (attrs.id) parts.push(`id="${attrs.id}"`);
-      if (attrs.style && Object.keys(attrs.style).length > 0) {
-        const inline = Object.entries(attrs.style)
+      const resolvedId = inheritedAttrs.id || attrs.id || '';
+      if (resolvedId) {
+        const escapedId = resolvedId.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        parts.push(`id="${escapedId}"`);
+      }
+      const mergedStyle = { ...(inheritedAttrs.style || {}), ...(attrs.style || {}) };
+      if (Object.keys(mergedStyle).length > 0) {
+        const inline = Object.entries(mergedStyle)
           .map(([k, v]) => `${k.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)}: ${v}`)
           .join('; ');
         if (inline) parts.push(`style="${inline}"`);
@@ -428,13 +408,14 @@ function previewNodeJsx(
   if (tagBindKey && !VOID_TAGS.has(fallbackTag)) {
     jsxTag = `Tag${tagBindings.length}`;
     tagBindings.push(
-      `const ${jsxTag} = /^[a-z][a-z0-9-]*$/.test(String(values.${tagBindKey} || '').trim().toLowerCase()) ? String(values.${tagBindKey}).trim().toLowerCase() : ${JSON.stringify(fallbackTag)};`
+      `const ${jsxTag} = ${boundTagExpression(fallbackTag, tagBindKey)};`
     );
   }
 
   const attrs = node.attrs || {};
   const bindKey = typeof node.bind === 'string' && node.bind.trim() ? node.bind.trim() : '';
-  const boundDef = bindKey && attributes[bindKey] ? attributes[bindKey] : null;
+  const metadataKey = getMetadataBindingKey(node);
+  const boundDef = metadataKey && attributes[metadataKey] ? attributes[metadataKey] : null;
   const rootAttrs = isRoot && attributes.attrs && typeof attributes.attrs === 'object'
     ? attributes.attrs
     : null;
@@ -442,12 +423,12 @@ function previewNodeJsx(
   const classExprs = [
     ...collectClassnameExpressions(rootAttrs?.classnames, null),
     ...collectClassnameExpressions(attrs.classnames, node.classBind?.trim() || bindKey || null, { interpolateStatic: true }),
-    ...collectClassnameExpressions(boundDef?.attrs?.classnames, bindKey || null),
+    ...collectClassnameExpressions(boundDef?.attrs?.classnames, metadataKey || null),
   ];
 
   if (isRoot) {
     for (const [attrKey, def] of Object.entries(attributes)) {
-      if (attrKey === 'attrs' || attrKey === bindKey) continue;
+      if (attrKey === 'attrs' || attrKey === bindKey || attrKey === metadataKey) continue;
       if (def?.attrs?.classnames) {
         classExprs.push(
           ...collectClassnameExpressions(def.attrs.classnames, attrKey)
@@ -462,7 +443,7 @@ function previewNodeJsx(
     jsxProps.push(`className={[${classExprs.join(', ')}].filter(Boolean).join(' ')}`);
   }
 
-  const resolvedId = attrs.id || boundDef?.attrs?.id || rootAttrs?.id || '';
+  const resolvedId = boundDef?.attrs?.id || attrs.id || rootAttrs?.id || '';
   if (resolvedId) {
     jsxProps.push(`id={${JSON.stringify(resolvedId)}}`);
   }

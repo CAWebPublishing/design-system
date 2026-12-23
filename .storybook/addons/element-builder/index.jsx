@@ -4,12 +4,19 @@ import { addons, types, useArgs, useStorybookApi } from 'storybook/manager-api';
 import { STORY_ARGS_UPDATED, STORY_PREPARED } from 'storybook/internal/core-events';
 import { guessDirFromTitle } from '../attribute-builder/formModel.js';
 import builderConfig from './builder.json';
-import { validateElementClassnames, validateVisibilityRule } from '../../utils/classnameRules.js';
+import { ClassnamesEditor } from '../shared/ClassnamesEditor.jsx';
+import { RuleValueInput } from '../shared/RuleValueInput.jsx';
 import {
+  validateClassnames, validateElementClassnames, validateVisibilityRule,
+  validateBindings, validateHtmlAttrName, sanitizeNodesForSave, previewableElements,
+  getMetadataBindingKey,
+} from './enforcement.js';
+import {
+  ATTRIBUTES_UPDATED_EVENT,
   LIVE_PREVIEW_EVENT,
   LIVE_PREVIEW_CLEAR_EVENT,
   LIVE_PREVIEW_READY_EVENT,
-} from './livePreviewDecorator.jsx';
+} from '../shared/events.js';
 import {
   formStyle,
   fieldStyle,
@@ -47,12 +54,11 @@ import {
   updateNode,
   appendChildNode,
   removeNode,
+  restoreNode,
   moveSibling,
   resolveTagName,
-  validateHtmlAttrName,
   getClassRuleOperator,
   setClassRuleOperator,
-  previewableElements,
   resolvePreviewText,
   previewHtml,
   previewJsx,
@@ -60,14 +66,13 @@ import {
 
 const ADDON_ID = 'caweb/element-builder';
 const PANEL_ID = `${ADDON_ID}/panel`;
-const ATTRIBUTES_UPDATED_EVENT = 'caweb/attributes/updated';
-
 const WIDE_BREAKPOINT = builderConfig.layout?.wideBreakpoint ?? 820;
 const TREE_PANE_WIDTH = builderConfig.layout?.treeWidth ?? 240;
 const SELECTED_PANE_WIDTH = builderConfig.layout?.selectedWidth ?? 280;
 const COMMON_HTML_ATTRS = builderConfig.commonHtmlAttrs || [];
 const ATTRS_CLASSNAMES_DOCS = builderConfig.attrsClassnames || {};
 const livePreviewOwners = new Map();
+const deletedElementsByDir = new Map();
 
 function observeStoryArgs(channel, api, storyId, onArgs) {
   const handleUpdate = (event) => {
@@ -127,6 +132,7 @@ function normalizeLoadedNodes(nodes = []) {
     ...node,
     id: node.id || makeNodeId(),
     tagBind: typeof node.tagBind === 'string' ? node.tagBind : '',
+    metadataBind: typeof node.metadataBind === 'string' ? node.metadataBind : '',
     attrs: {
       classnames: Array.isArray(node.attrs?.classnames)
         ? node.attrs.classnames
@@ -149,110 +155,8 @@ function normalizeLoadedNodes(nodes = []) {
   }));
 }
 
-function sanitizeNodesForSave(nodes = [], attributeKeys = []) {
-  const errors = [];
-  const cleaned = nodes.map((node) => {
-    const visibilityError = validateVisibilityRule(node.visibility, attributeKeys);
-    if (visibilityError) errors.push(`<${node.tag}>: ${visibilityError}`);
-    if (node.attrs?.classnames !== undefined) {
-      const classnamesError = validateElementClassnames(node.attrs.classnames, node.classBind, node.bind, attributeKeys);
-      if (classnamesError) {
-        errors.push(`<${node.tag}>: attrs.classnames ${classnamesError}`);
-      }
-    }
-    const nextHtmlAttrs = {};
-    for (const [rawKey, rawVal] of Object.entries(node.htmlAttrs || {})) {
-      const key = rawKey.trim();
-      if (!key) continue;
-      const err = validateHtmlAttrName(key);
-      if (err) {
-        errors.push(`<${node.tag}>: ${err}`);
-      } else {
-        nextHtmlAttrs[key] = rawVal;
-      }
-    }
-    const childResult = sanitizeNodesForSave(node.children || [], attributeKeys);
-    errors.push(...childResult.errors);
-    return {
-      ...node,
-      htmlAttrs: nextHtmlAttrs,
-      children: childResult.nodes,
-    };
-  });
-  return { nodes: cleaned, errors };
-}
-
 function selectionStorageKey(dir) {
   return `caweb:element-builder:selected:${dir.trim()}`;
-}
-
-function getTagOptions(attrDef) {
-  const raw = attrDef?.options ?? attrDef?.control?.options;
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .map((item) => {
-      if (typeof item === 'string') return { value: item, label: item };
-      if (item && typeof item === 'object' && item.value !== undefined) {
-        return { value: String(item.value), label: String(item.label ?? item.value) };
-      }
-      return null;
-    })
-    .filter(Boolean);
-}
-
-function NumberRuleValue({ value, onChange }) {
-  const [draft, setDraft] = useState(Number.isFinite(value) ? String(value) : '');
-  useEffect(() => {
-    if (Number.isFinite(value) && (!draft.trim() || Number(draft) !== value)) {
-      setDraft(String(value));
-    }
-  }, [value]);
-
-  return (
-    <input
-      style={inputStyle}
-      inputMode="decimal"
-      value={draft}
-      onChange={(e) => {
-        const next = e.target.value;
-        setDraft(next);
-        onChange(next.trim() ? Number(next) : NaN);
-      }}
-    />
-  );
-}
-
-function RuleValueInput({ value, onChange, label }) {
-  const valueType = typeof value;
-  return (
-    <div style={fieldStyle}>
-      <label>
-        {label} value type
-        <select
-          style={inputStyle}
-          value={valueType}
-          onChange={(e) => onChange(e.target.value === 'number' ? 0 : e.target.value === 'boolean' ? false : '')}
-        >
-          <option value="string">Text</option>
-          <option value="number">Number</option>
-          <option value="boolean">Boolean</option>
-        </select>
-      </label>
-      <label>
-        {label} value
-        {valueType === 'boolean' ? (
-          <select style={inputStyle} value={String(value)} onChange={(e) => onChange(e.target.value === 'true')}>
-            <option value="true">true</option>
-            <option value="false">false</option>
-          </select>
-        ) : valueType === 'number' ? (
-          <NumberRuleValue value={value} onChange={onChange} />
-        ) : (
-          <input style={inputStyle} value={value} onChange={(e) => onChange(e.target.value)} />
-        )}
-      </label>
-    </div>
-  );
 }
 
 function ElementBuilderPanel({ active }) {
@@ -271,6 +175,7 @@ function ElementBuilderPanel({ active }) {
   }
   const [isWide, setIsWide] = useState(true);
   const [componentDir, setComponentDir] = useState(() => guessDirFromTitle(storyTitle));
+  const [loadedDir, setLoadedDir] = useState('');
   const [elements, setElements] = useState([]);
   const [selectedId, setSelectedId] = useState('');
   const [styleDraft, setStyleDraft] = useState('{}');
@@ -279,10 +184,11 @@ function ElementBuilderPanel({ active }) {
   const [livePreview, setLivePreview] = useState(true);
   const [isDirty, setIsDirty] = useState(false);
   const [status, setStatus] = useState('');
+  const [deletions, setDeletions] = useState([]);
   const attrKeys = Object.keys(attributesMap).filter((k) => k !== 'attrs');
   const previewElements = useMemo(
-    () => previewableElements(elements, Object.keys(attributesMap).filter((key) => key !== 'attrs')),
-    [elements, attributesMap]
+    () => previewableElements(elements, attributesMap, storyArgs),
+    [elements, attributesMap, storyArgs]
   );
 
   useEffect(() => {
@@ -356,6 +262,11 @@ function ElementBuilderPanel({ active }) {
       setSelectedId(initialNode?.id || '');
       setStyleDraft(JSON.stringify(initialNode?.attrs?.style || {}, null, 2));
       setIsDirty(false);
+      setLoadedDir(cleanDir);
+      const history = (deletedElementsByDir.get(cleanDir) || [])
+        .filter((entry) => entry.persisted && !findNode(loaded, entry.node.id));
+      deletedElementsByDir.set(cleanDir, history);
+      setDeletions(history);
 
       if (attrRes.ok) {
         const attrData = await attrRes.json();
@@ -419,7 +330,6 @@ function ElementBuilderPanel({ active }) {
 
   const tagBindKey = selectedNode?.tagBind?.trim() || '';
   const boundTagArgValue = tagBindKey && storyArgs ? storyArgs[tagBindKey] : undefined;
-  const boundTagOptions = tagBindKey ? getTagOptions(attributesMap[tagBindKey]) : [];
   const resolvedSelectedTag = selectedNode
     ? resolveTagName(selectedNode.tag, boundTagArgValue)
     : '';
@@ -429,9 +339,25 @@ function ElementBuilderPanel({ active }) {
   const resolvedBoundText = selectedNode ? resolvePreviewText(selectedNode, storyArgs || {}) : '';
 
   const htmlAttrEntries = Object.entries(selectedNode?.htmlAttrs || {});
+  const htmlAttrSuggestions = [...new Set([
+    ...COMMON_HTML_ATTRS,
+    ...(builderConfig.tagHtmlAttrs?.[resolvedSelectedTag] || []),
+  ])];
+  const htmlAttrsListId = `caweb-element-html-attrs-${previewOwnerRef.current.id}`;
   const classEntries = selectedNode?.attrs?.classnames || [];
+  const metadataKey = getMetadataBindingKey(selectedNode);
+  const inheritedAttrs = attributesMap[metadataKey]?.attrs;
+  const inheritedClasses = Array.isArray(inheritedAttrs?.classnames)
+    ? inheritedAttrs.classnames
+    : typeof inheritedAttrs?.classnames === 'string' && inheritedAttrs.classnames.trim()
+      ? [inheritedAttrs.classnames] : [];
+  const inheritedId = typeof inheritedAttrs?.id === 'string' ? inheritedAttrs.id : '';
+  const inheritedStyle = inheritedAttrs?.style || {};
+  const unbindMetadataHint = selectedNode?.metadataBind?.trim()
+    ? 'Clear the metadata binding' : 'Unbind the content attribute';
   const visibility = selectedNode?.visibility;
   const visibilityError = validateVisibilityRule(visibility, attrKeys);
+  const bindingError = selectedNode ? validateBindings(selectedNode, attributesMap, storyArgs) : null;
 
   function selectNode(node) {
     setSelectedId(node.id);
@@ -449,22 +375,26 @@ function ElementBuilderPanel({ active }) {
     setElements(updater);
   }
 
+  function handleUndoDelete() {
+    const deleted = [...deletions].reverse().find((entry) => !findNode(elements, entry.node.id));
+    if (!deleted) return;
+    try {
+      const restored = restoreNode(elements, deleted);
+      updateElements(() => restored);
+      setStatus('Restored the deleted element. Save to persist the restoration.');
+    } catch (error) {
+      setStatus(`Undo error: ${error.message}`);
+    }
+  }
+
   function mutateSelected(patchFn) {
     if (!selectedId) return;
     updateElements((prev) => updateNode(prev, selectedId, patchFn));
   }
 
-  function updateClassEntry(index, update) {
-    mutateSelected((node) => {
-      const classnames = [...(node.attrs?.classnames || [])];
-      classnames[index] = update(classnames[index]);
-      return { ...node, attrs: { ...node.attrs, classnames } };
-    });
-  }
-
   async function handleSave(e) {
     e.preventDefault();
-    const { nodes: cleanedElements, errors } = sanitizeNodesForSave(elements, attrKeys);
+    const { nodes: cleanedElements, errors } = sanitizeNodesForSave(elements, attributesMap, storyArgs);
     if (errors.length > 0) {
       setStatus(`Validation error: ${errors[0]}`);
       return;
@@ -487,6 +417,12 @@ function ElementBuilderPanel({ active }) {
       }
       setElements(cleanedElements);
       setIsDirty(false);
+      const dir = componentDir.trim();
+      const history = (deletedElementsByDir.get(dir) || [])
+        .filter((entry) => !findNode(cleanedElements, entry.node.id))
+        .map((entry) => ({ ...entry, persisted: true }));
+      deletedElementsByDir.set(dir, history);
+      setDeletions(history);
       setStatus(`Saved elements.json, ${slug}.html, and ${slug}.jsx (story refreshes via HMR).`);
     } catch (err) {
       setStatus(`Error: ${err.message}`);
@@ -495,11 +431,14 @@ function ElementBuilderPanel({ active }) {
 
   const flatRows = flattenTree(elements);
   const selectedRow = flatRows.find((r) => r.node.id === selectedId);
+  const canUndoDelete = componentDir.trim() === loadedDir &&
+    deletions.some((entry) => !findNode(elements, entry.node.id));
 
   return (
     <form ref={formRef} onSubmit={handleSave} style={formStyle}>
       <div style={fullRowStyle}>
         <button type="submit">Save Elements, HTML &amp; JSX</button>
+        <button type="button" onClick={handleUndoDelete} disabled={!canUndoDelete}>Undo Delete</button>
         {isDirty && (
           <button type="button" onClick={() => loadDirectory(componentDir)}>
             Discard Unsaved Changes
@@ -612,15 +551,29 @@ function ElementBuilderPanel({ active }) {
               </button>
               <button
                 type="button"
-                disabled={flatRows.length <= 1}
+                disabled={flatRows.length <= 1 || componentDir.trim() !== loadedDir}
                 onClick={() => {
-                  updateElements((prev) => {
-                    const next = removeNode(prev, selectedId);
-                    const fallback = next[0] || null;
-                    setSelectedId(fallback?.id || '');
-                    setStyleDraft(JSON.stringify(fallback?.attrs?.style || {}, null, 2));
-                    return next;
-                  });
+                  const siblings = selectedRow.parentId
+                    ? findNode(elements, selectedRow.parentId)?.children || []
+                    : elements;
+                  const deleted = {
+                    node: selectedRow.node,
+                    parentId: selectedRow.parentId,
+                    index: selectedRow.index,
+                    beforeId: siblings[selectedRow.index - 1]?.id,
+                    afterId: siblings[selectedRow.index + 1]?.id,
+                    persisted: false,
+                  };
+                  const dir = componentDir.trim();
+                  const history = [...(deletedElementsByDir.get(dir) || [])
+                    .filter((entry) => entry.node.id !== deleted.node.id), deleted];
+                  deletedElementsByDir.set(dir, history);
+                  setDeletions(history);
+                  const next = removeNode(elements, selectedId);
+                  const fallback = next[0] || null;
+                  updateElements(() => next);
+                  setSelectedId(fallback?.id || '');
+                  setStyleDraft(JSON.stringify(fallback?.attrs?.style || {}, null, 2));
                 }}
               >
                 Delete
@@ -737,33 +690,31 @@ function ElementBuilderPanel({ active }) {
             {tagBindKey && (
               <label style={fieldStyle}>
                 Bound tag value (`{tagBindKey}`)
-                {boundTagOptions.length > 0 ? (
-                  <select
-                    style={inputStyle}
-                    value={boundTagArgValue ?? ''}
-                    onChange={(e) => updateStoryArgs({ [tagBindKey]: e.target.value })}
-                  >
-                    <option value="">Fallback (&lt;{selectedNode.tag}&gt;)</option>
-                    {boundTagOptions.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    style={inputStyle}
-                    value={boundTagArgValue ?? ''}
-                    onChange={(e) => updateStoryArgs({ [tagBindKey]: e.target.value })}
-                    placeholder={selectedNode.tag}
-                  />
-                )}
+                <input
+                  style={inputStyle}
+                  value={String(boundTagArgValue ?? '')}
+                  readOnly
+                  placeholder={selectedNode.tag}
+                />
                 <small>Rendered tag: &lt;{resolvedSelectedTag}&gt;</small>
+                <small>Read-only here. Change the value in Controls.</small>
               </label>
             )}
+            {bindingError && <small style={errorTextStyle}>{bindingError}</small>}
+            <label style={fieldStyle}>
+              Metadata attribute key
+              <input
+                style={inputStyle}
+                list="caweb-element-bind-keys"
+                value={selectedNode.metadataBind || ''}
+                onChange={(e) => mutateSelected((node) => ({ ...node, metadataBind: e.target.value }))}
+                placeholder="image"
+              />
+              <small>Inherit classes, ID, and styles only. When empty, use the content binding's metadata.</small>
+            </label>
             <details style={detailsStyle}>
               <summary style={detailsSummaryStyle}>
-                attrs.classnames{classEntries.length ? ` (${classEntries.length})` : ''}
+                attrs.classnames{classEntries.length + inheritedClasses.length ? ` (${classEntries.length + inheritedClasses.length})` : ''}
               </summary>
               <div style={extraAttrsListStyle}>
                 {ATTRS_CLASSNAMES_DOCS.docsUrl && (
@@ -771,137 +722,29 @@ function ElementBuilderPanel({ active }) {
                     {ATTRS_CLASSNAMES_DOCS.docsLabel?.trim() || 'Docs'}
                   </a>
                 )}
-                {classEntries.map((entry, index) => {
-                  const conditional = entry && typeof entry === 'object' && !Array.isArray(entry);
-                  const error = validateElementClassnames([entry], selectedNode.classBind, selectedNode.bind, attrKeys);
-                  const updateRule = (update) => updateClassEntry(index, (rule) => update(rule));
-                  return (
-                    <div key={`${selectedNode.id}-${index}`} style={extraAttrItemStyle}>
-                      <div style={extraAttrRowStyle}>
-                        <label style={fieldStyle}>
-                          Class {index + 1} type
-                          <select
-                            style={inputStyle}
-                            value={conditional ? 'conditional' : 'static'}
-                            onChange={(e) => {
-                              const type = e.target.value;
-                              updateClassEntry(index, () => type === 'conditional' ? { when: '', class: '' } : '');
-                            }}
-                          >
-                            <option value="static">Static</option>
-                            <option value="conditional">Conditional</option>
-                          </select>
-                        </label>
-                        <button
-                          type="button"
-                          aria-label={`Remove class ${index + 1}`}
-                          onClick={() => mutateSelected((node) => ({
-                            ...node,
-                            attrs: { ...node.attrs, classnames: node.attrs.classnames.filter((_, i) => i !== index) },
-                          }))}
-                        >
-                          ×
-                        </button>
-                      </div>
-                      {conditional ? (
-                        <>
-                          <label style={fieldStyle}>
-                            Attribute
-                            <select
-                              style={inputStyle}
-                              value={entry.attr || ''}
-                              onChange={(e) => {
-                                const value = e.target.value;
-                                updateRule((rule) => {
-                                  const { attr, ...rest } = rule;
-                                  return value ? { ...rest, attr: value } : rest;
-                                });
-                              }}
-                            >
-                              <option value="">
-                                {selectedNode.classBind || selectedNode.bind
-                                  ? `Use default (${selectedNode.classBind || selectedNode.bind})`
-                                  : 'Select an attribute'}
-                              </option>
-                              {entry.attr && !attrKeys.includes(entry.attr) && (
-                                <option value={entry.attr}>{entry.attr} (not in attributes)</option>
-                              )}
-                              {attrKeys.map((key) => <option key={key} value={key}>{key}</option>)}
-                            </select>
-                          </label>
-                          <label style={fieldStyle}>
-                            Operator
-                            <select
-                              style={inputStyle}
-                              value={getClassRuleOperator(entry)}
-                              onChange={(e) => {
-                                const operator = e.target.value;
-                                updateRule((rule) => setClassRuleOperator(rule, operator));
-                              }}
-                            >
-                              {!getClassRuleOperator(entry) && <option value="" disabled>Select an operator</option>}
-                              <option value="when">Equal to</option>
-                              <option value="notWhen">Not equal to</option>
-                              {getClassRuleOperator(entry) === 'both' && (
-                                <option value="both" disabled>Equal and not equal (existing rule)</option>
-                              )}
-                            </select>
-                          </label>
-                          {['when', 'notWhen'].filter((condition) => Object.hasOwn(entry, condition)).map((condition) => {
-                            const label = condition === 'when' ? 'When equal to' : 'When not equal to';
-                            return (
-                              <div key={condition} style={extraAttrItemStyle}>
-                                <RuleValueInput
-                                  value={entry[condition]}
-                                  label={label}
-                                  onChange={(value) => updateRule((rule) => ({ ...rule, [condition]: value }))}
-                                />
-                              </div>
-                            );
-                          })}
-                          <label style={fieldStyle}>
-                            Class name (optional {'{{value}}'})
-                            <input
-                              style={inputStyle}
-                              value={entry.template ?? entry.class ?? ''}
-                              placeholder="class-name or class-{{value}}"
-                              onChange={(e) => {
-                                const value = e.target.value;
-                                updateRule((rule) => ({
-                                  ...rule,
-                                  [Object.hasOwn(rule, 'template') ? 'template' : 'class']: value,
-                                }));
-                              }}
-                            />
-                          </label>
-                        </>
-                      ) : (
-                        <label style={fieldStyle}>
-                          Class name
-                          <input
-                            style={inputStyle}
-                            value={typeof entry === 'string' ? entry : JSON.stringify(entry)}
-                            placeholder="class-name or class-{{attrKey}}"
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              updateClassEntry(index, () => value);
-                            }}
-                          />
-                        </label>
-                      )}
-                      {error && <small style={errorTextStyle}>{error} Not included in preview.</small>}
-                    </div>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => mutateSelected((node) => ({
-                    ...node,
-                    attrs: { ...node.attrs, classnames: [...(node.attrs?.classnames || []), ''] },
+                {inheritedClasses.length > 0 && (
+                  <>
+                    <small>Inherited from "{metadataKey}". {unbindMetadataHint} to remove these classes.</small>
+                    <ClassnamesEditor
+                      entries={inheritedClasses}
+                      readOnly
+                      defaultAttribute={metadataKey}
+                      allowAttributeSelection={false}
+                      staticPlaceholder="class-name"
+                      validateEntry={(entry) => validateClassnames([entry])}
+                    />
+                  </>
+                )}
+                <ClassnamesEditor
+                  key={selectedNode.id}
+                  entries={classEntries}
+                  onChange={(classnames) => mutateSelected((node) => ({
+                    ...node, attrs: { ...node.attrs, classnames },
                   }))}
-                >
-                  + Add Class
-                </button>
+                  attributeKeys={attrKeys}
+                  defaultAttribute={selectedNode.classBind || selectedNode.bind}
+                  validateEntry={(entry) => validateElementClassnames([entry], selectedNode.classBind, selectedNode.bind, attrKeys)}
+                />
                 {(selectedNode.classBind || classEntries.some((entry) => entry && typeof entry === 'object' && !entry.attr)) && (
                   <label style={fieldStyle}>
                     Default class rule attribute
@@ -927,8 +770,9 @@ function ElementBuilderPanel({ active }) {
               attrs.id
               <input
                 style={inputStyle}
-                value={selectedNode.attrs?.id || ''}
-                onChange={(e) =>
+                value={inheritedId || selectedNode.attrs?.id || ''}
+                readOnly={Boolean(inheritedId)}
+                onChange={inheritedId ? undefined : (e) =>
                   mutateSelected((n) => ({
                     ...n,
                     attrs: { ...n.attrs, id: e.target.value },
@@ -936,6 +780,7 @@ function ElementBuilderPanel({ active }) {
                 }
                 placeholder="panel-header"
               />
+              {inheritedId && <small>Inherited from "{metadataKey}". {unbindMetadataHint} to edit the ID.</small>}
             </label>
             <label style={fieldStyle}>
               Bind attribute key
@@ -979,6 +824,18 @@ function ElementBuilderPanel({ active }) {
                 placeholder="Optional text or {{attrKey}}"
               />
             </label>
+            {Object.keys(inheritedStyle).length > 0 && (
+              <label style={fieldStyle}>
+                Inherited attrs.style (`{metadataKey}`)
+                <textarea
+                  style={monoTextareaStyle}
+                  rows={2}
+                  value={JSON.stringify(inheritedStyle, null, 2)}
+                  readOnly
+                />
+                <small>{unbindMetadataHint} to remove these styles. Local styles can override individual properties.</small>
+              </label>
+            )}
             <label style={fieldStyle}>
               attrs.style (JSON object)
               <textarea
@@ -1008,8 +865,8 @@ function ElementBuilderPanel({ active }) {
                 {htmlAttrEntries.length ? ` (${htmlAttrEntries.length})` : ''}
               </summary>
               <div style={extraAttrsListStyle}>
-                <datalist id="caweb-common-html-attrs">
-                  {COMMON_HTML_ATTRS.map((name) => (
+                <datalist id={htmlAttrsListId}>
+                  {htmlAttrSuggestions.map((name) => (
                     <option key={name} value={name} />
                   ))}
                 </datalist>
@@ -1021,7 +878,7 @@ function ElementBuilderPanel({ active }) {
                       <div style={extraAttrRowStyle}>
                         <input
                           style={extraAttrNameInputStyle(Boolean(nameError))}
-                          list="caweb-common-html-attrs"
+                          list={htmlAttrsListId}
                           value={attrName}
                           placeholder="aria-label"
                           onChange={(e) => {

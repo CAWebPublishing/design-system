@@ -1,12 +1,13 @@
 // .storybook/preview.js
-import { useEffect } from 'react';
-import { useArgs } from 'storybook/preview-api';
+import { addons, useArgs, useEffect, useState } from 'storybook/preview-api';
 
 import header from '@src/semantics/header/header.html';
 import footer from '@src/semantics/footer/footer.html';
 import HtmlInclude from '@src/utils/HtmlInclude.jsx';
 import { validateHref } from '@src/utils/validation.js';
 import { elementBuilderPreviewDecorator } from './addons/element-builder/livePreviewDecorator.jsx';
+import { scssBuilderPreviewDecorator } from './addons/scss-builder/livePreviewDecorator.jsx';
+import { CONTROLS_PREVIEW_EVENT, CONTROLS_PREVIEW_READY_EVENT } from './addons/shared/events.js';
 
 import '@src/styles/index.scss';
 import '@src/scripts/index.js';
@@ -90,11 +91,26 @@ const syncIncludesDecorator = (Story) => {
   return <Story />;
 };
 
+function observeControlsPreview(channel, storyId, onUpdate) {
+  const handlePreview = (payload) => {
+    if (payload?.storyId === storyId) onUpdate(payload.argTypes);
+  };
+  channel.on(CONTROLS_PREVIEW_EVENT, handlePreview);
+  channel.emit(CONTROLS_PREVIEW_READY_EVENT, { storyId });
+  return () => channel.off(CONTROLS_PREVIEW_EVENT, handlePreview);
+}
+
 const validationDecorator = (Story, context) => {
   const [args] = useArgs();
+  const [draft, setDraft] = useState(null);
+
+  useEffect(() => observeControlsPreview(addons.getChannel(), context.id, (argTypes) => {
+    setDraft({ storyId: context.id, argTypes });
+  }), [context.id]);
 
   useEffect(() => {
-    const storyArgTypes = argTypesByStoryId.get(context.id) || {};
+    const storyArgTypes = (draft?.storyId === context.id && draft.argTypes) ||
+      argTypesByStoryId.get(context.id) || {};
     const errors = getValidationErrors(args, storyArgTypes);
     try {
       window.parent.__CAWEB_CONTROL_ERRORS__ = errors;
@@ -102,7 +118,7 @@ const validationDecorator = (Story, context) => {
     } catch {
       // Ignore cross-origin frame restrictions if embedded externally
     }
-  }, [args, context.id]);
+  }, [args, context.id, draft]);
 
   return <Story />;
 };
@@ -149,6 +165,7 @@ export default {
     syncIncludesDecorator,
     validationDecorator,
     elementBuilderPreviewDecorator,
+    scssBuilderPreviewDecorator,
     (Story, context) => {
       if (context.parameters?.noChrome) {
         return <Story />;

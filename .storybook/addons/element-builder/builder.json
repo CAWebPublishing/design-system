@@ -21,13 +21,15 @@
     "aria-controls",
     "aria-hidden",
     "tabindex",
-    "type",
-    "href",
-    "target",
-    "rel",
-    "alt",
     "title"
   ],
+  "tagHtmlAttrs": {
+    "a": ["href", "target", "rel", "download", "hreflang", "type", "referrerpolicy"],
+    "button": ["type", "disabled", "name", "value", "form", "formaction", "formenctype", "formmethod", "formnovalidate", "formtarget"],
+    "img": ["src", "alt", "width", "height", "srcset", "sizes", "loading", "decoding", "fetchpriority", "crossorigin", "referrerpolicy", "usemap", "ismap"],
+    "ol": ["start", "reversed", "type"],
+    "li": ["value"]
+  },
   "tags": [
     { "value": "div", "label": "div" },
     { "value": "section", "label": "section" },
