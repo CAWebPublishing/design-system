@@ -1,5 +1,5 @@
 // .storybook/addons/element-builder/treeModel.js
-import { collectClassnameExpressions, evaluateClassnames } from '../../utils/classnameRules.js';
+import { collectClassnameExpressions, evaluateClassnames, validateElementClassnames } from '../../utils/classnameRules.js';
 
 export const RESERVED_HTML_ATTRS = new Set([
   'class',
@@ -48,6 +48,36 @@ const REACT_ATTR_MAP = {
 const VALID_ATTR_NAME_RE = /^[a-zA-Z_:][a-zA-Z0-9_.:-]*$/;
 const INTERPOLATION_RE = /\{\{\s*([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\}\}/g;
 const SINGLE_INTERPOLATION_RE = /^\{\{\s*([a-zA-Z_$][a-zA-Z0-9_$]*)\s*\}\}$/;
+
+export function getClassRuleOperator(rule) {
+  const hasWhen = Object.hasOwn(rule, 'when');
+  const hasNotWhen = Object.hasOwn(rule, 'notWhen');
+  return hasWhen && hasNotWhen ? 'both' : hasWhen ? 'when' : hasNotWhen ? 'notWhen' : '';
+}
+
+export function setClassRuleOperator(rule, operator) {
+  const { when, notWhen, ...rest } = rule;
+  return {
+    ...rest,
+    [operator]: operator === 'when' ? (when ?? notWhen ?? '') : (notWhen ?? when ?? ''),
+  };
+}
+
+export function previewableElements(nodes, attributeKeys) {
+  return nodes.map((node) => {
+    const classnames = node.attrs?.classnames;
+    return {
+      ...node,
+      attrs: {
+        ...node.attrs,
+        classnames: Array.isArray(classnames)
+          ? classnames.filter((rule) => !validateElementClassnames([rule], node.classBind, node.bind, attributeKeys))
+          : classnames,
+      },
+      children: previewableElements(node.children || [], attributeKeys),
+    };
+  });
+}
 
 export function validateHtmlAttrName(rawName) {
   const name = String(rawName || '').trim();
@@ -304,7 +334,7 @@ export function previewHtml(nodes, args = {}, depth = 0, attributes = {}, isRoot
       const root = isRoot && index === 0;
       const classes = [
         ...evaluateClassnames(root ? attributes.attrs?.classnames : null, safeArgs),
-        ...evaluateClassnames(attrs.classnames, safeArgs, bindKey || null),
+        ...evaluateClassnames(attrs.classnames, safeArgs, node.classBind?.trim() || bindKey || null),
         ...evaluateClassnames(attributes[bindKey]?.attrs?.classnames, safeArgs, bindKey || null),
       ];
       if (root) {
@@ -329,9 +359,6 @@ export function previewHtml(nodes, args = {}, depth = 0, attributes = {}, isRoot
           if (formatted) parts.push(formatted);
         }
       }
-      if (tagBindKey) parts.push(`data-tag-bind="${tagBindKey}"`);
-      if (node.bind) parts.push(`data-bind="${node.bind}"`);
-
       const open = parts.length > 0 ? `<${resolvedTag} ${parts.join(' ')}>` : `<${resolvedTag}>`;
       if (VOID_TAGS.has(resolvedTag)) return `${indent}${open}`;
 
@@ -380,7 +407,7 @@ function previewNodeJsx(
 
   const classExprs = [
     ...collectClassnameExpressions(rootAttrs?.classnames, null),
-    ...collectClassnameExpressions(attrs.classnames, bindKey || null),
+    ...collectClassnameExpressions(attrs.classnames, node.classBind?.trim() || bindKey || null),
     ...collectClassnameExpressions(boundDef?.attrs?.classnames, bindKey || null),
   ];
 

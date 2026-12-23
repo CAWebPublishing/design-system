@@ -3,8 +3,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import test from 'node:test';
 import { collectClassnameExpressions, evaluateClassnames, validateClassnames } from './classnameRules.js';
-import { renderElementsToJsx } from './elementsApi.js';
-import { previewHtml, previewJsx } from '../addons/element-builder/treeModel.js';
+import { renderElementsToJsx, renderNodeToHtml, validateNode } from './elementsApi.js';
+import { getClassRuleOperator, setClassRuleOperator, previewableElements, previewHtml, previewJsx } from '../addons/element-builder/treeModel.js';
 import { buildModuleClassnamesJs, buildPhpClassnameSnippets } from '../../scripts/divi/jsx-helpers.js';
 
 const layoutRules = [
@@ -31,10 +31,131 @@ test('evaluates every matching root and attribute rule, including falsy values',
   assert.deepEqual(evaluateClassnames(layoutRules, { layout: 'custom' }, 'layout'), ['card-default', 'extra-custom']);
   assert.deepEqual(evaluateClassnames(layoutRules, { layout: 'overstated' }, 'layout'), ['card-overstated']);
   assert.deepEqual(evaluateClassnames([{ when: false, template: 'value-{{value}}' }], { flag: false }, 'flag'), ['value-false']);
+  assert.deepEqual(evaluateClassnames([{ when: false, class: 'value-{{value}}' }], { flag: false }, 'flag'), ['value-false']);
   assert.deepEqual(evaluateClassnames(layoutRules, {}, 'layout'), []);
   const expressions = collectClassnameExpressions(layoutRules, 'layout');
   const rendered = Function('values', `return [${expressions.join(',')}].filter(Boolean);`);
   assert.deepEqual(rendered({ layout: 'custom' }), ['card-default', 'extra-custom']);
+});
+
+test('element builder accepts and validates mixed element classnames', () => {
+  const node = {
+    tag: 'div',
+    classBind: 'layout',
+    attrs: {
+      classnames: [
+        'panel',
+        { notWhen: 'custom', template: 'panel-{{value}}' },
+        { when: 'custom', class: 'panel-custom' },
+      ],
+    },
+    children: [],
+  };
+  assert.equal(validateNode(node, 'root', ['layout']), null);
+  assert.match(validateNode({ ...node, classBind: '' }), /require a class rule attribute/);
+  assert.match(validateNode(node, 'root', ['other']), /Unknown class rule attribute "layout"/);
+  assert.equal(validateNode({ ...node, classBind: '', bind: 'layout' }, 'root', ['layout']), null);
+  assert.match(validateNode({
+    ...node,
+    attrs: { classnames: [{ class: 'panel' }] },
+  }), /requires when or notWhen/);
+  assert.match(validateNode({
+    ...node,
+    attrs: { classnames: [{ when: {}, class: 'panel' }] },
+  }), /string, number, or boolean/);
+});
+
+test('class operator selection preserves values and existing combined rules', () => {
+  const rule = { attr: 'count', when: 0, notWhen: 1, class: 'match' };
+  assert.equal(getClassRuleOperator(rule), 'both');
+  assert.deepEqual(setClassRuleOperator(rule, 'when'), { attr: 'count', when: 0, class: 'match' });
+  assert.deepEqual(setClassRuleOperator(rule, 'notWhen'), { attr: 'count', notWhen: 1, class: 'match' });
+  assert.deepEqual(
+    setClassRuleOperator({ attr: 'enabled', when: false, class: 'hidden' }, 'notWhen'),
+    { attr: 'enabled', notWhen: false, class: 'hidden' }
+  );
+  assert.deepEqual(rule, { attr: 'count', when: 0, notWhen: 1, class: 'match' });
+});
+
+test('element output omits binding markers while keeping content and tag bindings', () => {
+  const node = {
+    tag: 'h4',
+    tagBind: 'headingLevel',
+    bind: 'title',
+    text: 'Fallback',
+    attrs: { classnames: [] },
+    children: [],
+  };
+  const html = renderNodeToHtml(node);
+  const preview = previewHtml([node], { title: 'Heading', headingLevel: 'h2' });
+  assert.equal(html, '<h4>Fallback</h4>');
+  assert.equal(preview, '<h2>Heading</h2>');
+  for (const jsx of [previewJsx('example', [node]), renderElementsToJsx('example', [node])]) {
+    assert.doesNotMatch(jsx, /data-(?:tag-)?bind/);
+    assert.match(jsx, /values\.title \|\| "Fallback"/);
+    assert.match(jsx, /values\.headingLevel/);
+    assert.match(jsx, /<Tag0(?:\s|>)/);
+  }
+  assert.equal(node.bind, 'title');
+  assert.equal(node.tagBind, 'headingLevel');
+});
+
+test('element class rules use their selected attribute in previews and generated JSX', () => {
+  const rules = [
+    'card',
+    { when: 'custom', class: 'card-default' },
+    { notWhen: 'custom', template: 'card-{{value}}' },
+  ];
+  const node = { tag: 'div', classBind: 'layout', bind: 'title', attrs: { classnames: rules }, children: [] };
+  for (const [layout, expected] of [['custom', 'card-default'], ['standout', 'card-standout']]) {
+    const values = { layout, title: 'Heading' };
+    assert.match(previewHtml([node], values), new RegExp(`class="card ${expected}"`));
+    for (const jsx of [previewJsx('example', [node]), renderElementsToJsx('example', [node])]) {
+      const expressions = jsx.split('className={[')[1].split('].filter(Boolean)')[0];
+      const classes = Function('values', `return [${expressions}].filter(Boolean).join(' ');`)(values);
+      assert.equal(classes, `card ${expected}`);
+    }
+  }
+});
+
+test('element class rules can bind different attributes and preserve legacy bindings', () => {
+  const nodes = [{
+    tag: 'div',
+    classBind: 'layout',
+    attrs: { classnames: [
+      'card',
+      { when: 'custom', class: 'card-default' },
+      { attr: 'visible', when: false, class: 'is-hidden' },
+      { attr: 'count', when: 0, notWhen: 1, template: 'count-{{value}}' },
+    ] },
+    children: [],
+  }];
+  const keys = ['layout', 'visible', 'count'];
+  assert.equal(validateNode(nodes[0], 'root', keys), null);
+  const values = { layout: 'custom', visible: false, count: 0 };
+  assert.match(previewHtml(nodes, values), /class="card card-default is-hidden count-0"/);
+  for (const jsx of [previewJsx('example', nodes), renderElementsToJsx('example', nodes)]) {
+    const expressions = jsx.split('className={[')[1].split('].filter(Boolean)')[0];
+    assert.equal(
+      Function('values', `return [${expressions}].filter(Boolean).join(' ');`)(values),
+      'card card-default is-hidden count-0'
+    );
+  }
+  assert.match(validateNode({ ...nodes[0], attrs: { classnames: [{ attr: 'missing', when: true, class: 'x' }] } }, 'root', keys), /Unknown/);
+  assert.match(validateNode({ ...nodes[0], attrs: { classnames: [{ attr: 'count', when: NaN, class: 'x' }] } }, 'root', keys), /finite number/);
+});
+
+test('incomplete class entries are excluded from previews but remain invalid for saving', () => {
+  const node = {
+    tag: 'div',
+    attrs: { classnames: ['card', '', { attr: 'layout', when: 'custom', class: '' }, { attr: 'layout', when: 'custom', class: 'valid' }] },
+    children: [],
+  };
+  assert.match(validateNode(node, 'root', ['layout']), /classnames/);
+  const [preview] = previewableElements([node], ['layout']);
+  assert.equal(node.attrs.classnames.length, 4);
+  assert.deepEqual(preview.attrs.classnames, ['card', { attr: 'layout', when: 'custom', class: 'valid' }]);
+  assert.match(previewHtml([preview], { layout: 'custom' }), /class="card valid"/);
 });
 
 test('builder preserves mixed class rules when editing root and attribute definitions', async () => {

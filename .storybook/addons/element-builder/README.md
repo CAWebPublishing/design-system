@@ -73,20 +73,37 @@ Array of `{ value, label }` entries populating the **Tag (fallback)** `<select>`
 ]
 ```
 
-- `value` is the HTML element tag written to `elements.json`, `<slug>.html`, and `<slug>.jsx` when `tagBind` (`data-tag-bind`) is empty or unset.
+- `value` is the fallback HTML element tag used when `tagBind` is empty or unset.
 - `label` is the visible text shown inside the dropdown.
 
 ## Node Schema
 
 - `tag` — Fallback HTML tag string selected from `tags`.
-- `tagBind` — Attribute key mapped to `data-tag-bind` for dynamic heading or wrapper tags, synced two-way with Controls via `useArgs()`.
-- `attrs` — Element-level `classnames` are plain strings; `id` is a string and `style` is a plain object converted to kebab-case inline CSS in `.html`.
+- `tagBind` — Attribute key for dynamic heading or wrapper tags, synced two-way with Controls via `useArgs()` and stored in `elements.json` without emitting a `data-tag-bind` attribute.
+- `attrs` — Element-level `classnames` can contain static strings and conditional rule objects; `id` is a string and `style` is a plain object converted to kebab-case inline CSS in `.html`.
+- `classBind` — Default attribute key for element-level conditional classnames without their own `attr`. When unset, those rules use the content binding.
 - `htmlAttrs` — Extra non-reserved attributes supporting `{{attrKey}}` interpolation.
-- `bind` — Attribute key mapped to `data-bind` for dynamic inner content, synced two-way with Controls via `useArgs()`.
+- `bind` — Attribute key for dynamic inner content, synced two-way with Controls via `useArgs()` and stored in `elements.json` without emitting a `data-bind` attribute.
 - `text` — Fallback inner text when unbound or empty.
 - `children` — Nested child element nodes.
 
 When generating `<slug>.jsx` and rendering live preview, root-level and per-attribute `attrs.classnames` from `attributes.json` merge onto the root or bound element alongside `values.className`. Conditional rules are evaluated against their controlling attribute; all matching rules apply. See `schemas/README.md` for the format.
+
+## Conditional classnames
+
+Select the element, expand **attrs.classnames**, and use **Add Class**. Choose **Static** for a plain class or **Conditional** to select an attribute, an equal-to or not-equal-to operator, and a class name. Conditional class names can include `{{value}}` to insert the attribute value. Condition values can be text, numbers, or booleans. Each conditional class can use a different attribute. Existing rules containing both conditions remain intact until an individual operator is selected.
+
+For example, add the static class `card`, then two conditional classes bound to `layout`: one with **When equal to** `custom` and class `card-default`, and another with **When not equal to** `custom` and class `card-{{value}}`. They are stored as:
+
+```json
+[
+  "card",
+  { "attr": "layout", "when": "custom", "class": "card-default" },
+  { "attr": "layout", "notWhen": "custom", "class": "card-{{value}}" }
+]
+```
+
+With `layout` set to `custom`, this produces `card card-default`; with `layout` set to `standout`, it produces `card card-standout`. Existing `template` rules remain supported. Existing rules without their own `attr` continue using `classBind`, or the content binding when `classBind` is unset. Incomplete or invalid entries are excluded from previews and prevent saving. The live preview and JSX use current control values; saved static HTML includes only static classes.
 
 ## Common Customization Recipes
 

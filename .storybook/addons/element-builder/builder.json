@@ -8,6 +8,10 @@
     "treeWidth": 240,
     "selectedWidth": 280
   },
+  "attrsClassnames": {
+    "docsLabel": "Conditional rules docs",
+    "docsUrl": "https://github.com/CAWebPublishing/design-system/blob/main/.storybook/addons/element-builder/README.md#conditional-classnames"
+  },
   "commonHtmlAttrs": [
     "role",
     "aria-label",

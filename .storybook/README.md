@@ -64,7 +64,7 @@ Storybook configuration for the design system, covering category sorting, condit
 ## Dev APIs
 
 - `utils/attributesApi.js` handles `GET`, `POST`, `PUT` (key reordering with root `attrs` kept first), and `DELETE` on `/__caweb/attributes` (with `Cache-Control: no-store`, conditional `attrs.classnames` rules, and `divi.d4` accepting a `string`, `string[]`, or `{ name, expand }` object), plus `POST /__caweb/schema` for schema regeneration.
-- `utils/elementsApi.js` handles `GET` and `POST` on `/__caweb/elements` (with `Cache-Control: no-store` and `attributeKeys` included in responses) to load and write `elements.json`, `<slug>.html`, and `<slug>.jsx`, compiling root and per-attribute `attrs` rules from `attributes.json`, `tagBind` / `data-tag-bind`, and validated `htmlAttrs` with `{{attrKey}}` interpolation.
+- `utils/elementsApi.js` handles `GET` and `POST` on `/__caweb/elements` (with `Cache-Control: no-store` and `attributeKeys` included in responses) to load and write `elements.json`, `<slug>.html`, and `<slug>.jsx`, compiling root and per-attribute `attrs` rules from `attributes.json`, dynamic `tagBind` bindings, and validated `htmlAttrs` with `{{attrKey}}` interpolation.
 - Both modules restrict file reads and writes to `src/components` and `src/semantics`.
 
 [Back to top](#storybook-setup)

@@ -19,4 +19,4 @@ export default {
   args,
 };
 
-export const Default = {};
+export const Default = { args: { title: 'Panel Heading', showButton: true, buttonText: 'Read More', buttonLinkUrl: 'google.com', titleHeadingLevel: 'h2', titleAlign: 'center', titleColor: '#d31212', content: 'Panel content goes here' } };

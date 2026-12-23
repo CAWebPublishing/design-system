@@ -2,7 +2,7 @@
 
 `.storybook/addons/attribute-builder/builder.json` drives the panel tab title (with a live count pill of non-root attributes), fallback paths, documentation links, automatic `control` -> `divi.type` mapping, section visibility, field placement, field order, labels, placeholders, default selections, and dropdown options rendered by `index.jsx`, `sections.jsx`, and `formModel.js` [0.1.13].
 
-After saving (`POST`), reordering (`PUT`), or deleting (`DELETE`) an attribute, `index.jsx` emits `caweb/attributes/updated` with `{ componentDir, attributes }` so **Element Builder** refreshes its `data-bind` and `data-tag-bind` key suggestions automatically [0.1.13].
+After saving (`POST`), reordering (`PUT`), or deleting (`DELETE`) an attribute, `index.jsx` emits `caweb/attributes/updated` with `{ componentDir, attributes }` so **Element Builder** refreshes its content and tag binding key suggestions automatically [0.1.13].
 
 Because `builder.json` is imported into Storybook's manager bundle, restart Storybook and hard-refresh the browser tab (`Cmd+Shift+R` / `Ctrl+Shift+R`) after editing it [0.1.13].
 

@@ -5,7 +5,17 @@
     "tagBind": "",
     "attrs": {
       "classnames": [
-        "panel"
+        "card",
+        {
+          "class": "card-default",
+          "attr": "layout",
+          "when": "custom"
+        },
+        {
+          "class": "card-{{value}}",
+          "attr": "layout",
+          "notWhen": "custom"
+        }
       ],
       "id": "",
       "style": {}

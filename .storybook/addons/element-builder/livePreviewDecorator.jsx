@@ -54,7 +54,7 @@ function renderLiveNode(node, attributes = {}, values = {}, key = 'root', isRoot
 
   const classes = [
     ...evaluateClassnames(rootAttrs?.classnames, values),
-    ...evaluateClassnames(attrs.classnames, values, bindKey || null),
+    ...evaluateClassnames(attrs.classnames, values, node.classBind?.trim() || bindKey || null),
     ...evaluateClassnames(boundDef?.attrs?.classnames, values, bindKey || null),
   ];
 

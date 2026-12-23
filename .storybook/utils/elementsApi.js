@@ -1,7 +1,10 @@
 // .storybook/utils/elementsApi.js
 import fs from 'node:fs';
 import path from 'node:path';
-import { collectClassnameExpressions } from './classnameRules.js';
+import {
+  collectClassnameExpressions,
+  validateElementClassnames,
+} from './classnameRules.js';
 
 const ALLOWED_ROOTS = [
   path.resolve('src/components'),
@@ -151,7 +154,7 @@ function formatStyleObject(styleObj) {
     .join('; ');
 }
 
-function validateNode(node, nodePath = 'root') {
+export function validateNode(node, nodePath = 'root', attributeKeys) {
   if (!node || typeof node !== 'object' || Array.isArray(node)) {
     return `${nodePath} must be an object.`;
   }
@@ -160,6 +163,9 @@ function validateNode(node, nodePath = 'root') {
   }
   if (node.tagBind !== undefined && typeof node.tagBind !== 'string') {
     return `${nodePath}.tagBind must be a string.`;
+  }
+  if (node.classBind !== undefined && typeof node.classBind !== 'string') {
+    return `${nodePath}.classBind must be a string.`;
   }
   if (node.attrs !== undefined) {
     if (!node.attrs || typeof node.attrs !== 'object' || Array.isArray(node.attrs)) {
@@ -171,6 +177,12 @@ function validateNode(node, nodePath = 'root') {
       typeof node.attrs.classnames !== 'string'
     ) {
       return `${nodePath}.attrs.classnames must be a string or array.`;
+    }
+    if (node.attrs.classnames !== undefined) {
+      const classnamesError = validateElementClassnames(node.attrs.classnames, node.classBind, node.bind, attributeKeys);
+      if (classnamesError) {
+        return `${nodePath}.attrs.classnames ${classnamesError}`;
+      }
     }
     if (node.attrs.id !== undefined && typeof node.attrs.id !== 'string') {
       return `${nodePath}.attrs.id must be a string.`;
@@ -213,7 +225,7 @@ function validateNode(node, nodePath = 'root') {
       return `${nodePath}.children must be an array.`;
     }
     for (let i = 0; i < node.children.length; i += 1) {
-      const childErr = validateNode(node.children[i], `${nodePath}.children[${i}]`);
+      const childErr = validateNode(node.children[i], `${nodePath}.children[${i}]`, attributeKeys);
       if (childErr) return childErr;
     }
   }
@@ -305,13 +317,6 @@ export function renderNodeToHtml(node, depth = 0) {
       if (formatted) attrParts.push(formatted);
     }
   }
-  if (typeof node.tagBind === 'string' && node.tagBind.trim()) {
-    attrParts.push(`data-tag-bind="${escapeAttr(node.tagBind.trim())}"`);
-  }
-  if (typeof node.bind === 'string' && node.bind.trim()) {
-    attrParts.push(`data-bind="${escapeAttr(node.bind.trim())}"`);
-  }
-
   const openTag = attrParts.length > 0 ? `<${tag} ${attrParts.join(' ')}>` : `<${tag}>`;
 
   if (VOID_TAGS.has(tag)) {
@@ -367,7 +372,7 @@ function renderNodeToJsx(
 
   const classExprs = [
     ...collectClassnameExpressions(rootAttrs?.classnames, null),
-    ...collectClassnameExpressions(attrs.classnames, bindKey || null),
+    ...collectClassnameExpressions(attrs.classnames, node.classBind?.trim() || bindKey || null),
     ...collectClassnameExpressions(boundDef?.attrs?.classnames, bindKey || null),
   ];
 
@@ -541,14 +546,6 @@ export function registerElementsMiddleware(app) {
         return;
       }
 
-      for (let i = 0; i < elements.length; i += 1) {
-        const err = validateNode(elements[i], `elements[${i}]`);
-        if (err) {
-          sendJson(res, 400, { error: err });
-          return;
-        }
-      }
-
       const dir = path.resolve(componentDir);
       if (!isInsideAllowedRoot(dir)) {
         sendJson(res, 403, {
@@ -557,10 +554,18 @@ export function registerElementsMiddleware(app) {
         return;
       }
 
-      fs.mkdirSync(dir, { recursive: true });
       const slug = path.basename(dir);
       const attributes = readJsonSafe(path.join(dir, 'attributes.json'));
       const attributeKeys = getAttributeKeys(attributes);
+      for (let i = 0; i < elements.length; i += 1) {
+        const err = validateNode(elements[i], `elements[${i}]`, attributeKeys);
+        if (err) {
+          sendJson(res, 400, { error: err });
+          return;
+        }
+      }
+
+      fs.mkdirSync(dir, { recursive: true });
       const elementsPath = path.join(dir, 'elements.json');
       const htmlPath = path.join(dir, `${slug}.html`);
       const jsxPath = path.join(dir, `${slug}.jsx`);

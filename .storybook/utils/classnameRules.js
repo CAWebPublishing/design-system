@@ -1,7 +1,7 @@
 const RULE_KEYS = new Set(['attr', 'when', 'notWhen', 'class', 'template']);
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
 
-export function validateClassnames(classnames, { root = false } = {}) {
+export function validateClassnames(classnames, { root = false, allowAttr = false } = {}) {
   if (typeof classnames === 'string') {
     return classnames.trim() ? null : 'classnames must not be empty.';
   }
@@ -20,8 +20,11 @@ export function validateClassnames(classnames, { root = false } = {}) {
     if (root && (typeof rule.attr !== 'string' || !rule.attr.trim())) {
       return `classnames[${index}].attr must identify the controlling attribute.`;
     }
-    if (!root && has(rule, 'attr')) {
+    if (!root && !allowAttr && has(rule, 'attr')) {
       return `classnames[${index}].attr is only supported on root rules.`;
+    }
+    if (allowAttr && has(rule, 'attr') && (typeof rule.attr !== 'string' || !rule.attr.trim())) {
+      return `classnames[${index}].attr must identify the controlling attribute.`;
     }
     if (!has(rule, 'when') && !has(rule, 'notWhen')) {
       return `classnames[${index}] requires when or notWhen.`;
@@ -29,6 +32,9 @@ export function validateClassnames(classnames, { root = false } = {}) {
     for (const key of ['when', 'notWhen']) {
       if (has(rule, key) && !['string', 'number', 'boolean'].includes(typeof rule[key])) {
         return `classnames[${index}].${key} must be a string, number, or boolean.`;
+      }
+      if (typeof rule[key] === 'number' && !Number.isFinite(rule[key])) {
+        return `classnames[${index}].${key} must be a finite number.`;
       }
     }
     if (has(rule, 'class') === has(rule, 'template')) {
@@ -42,11 +48,29 @@ export function validateClassnames(classnames, { root = false } = {}) {
   return null;
 }
 
+export function validateElementClassnames(classnames, classBind, bind, attributeKeys) {
+  const error = validateClassnames(classnames, { allowAttr: true });
+  if (error) return error;
+  const classKey = typeof classBind === 'string' ? classBind.trim() : '';
+  const bindKey = typeof bind === 'string' ? bind.trim() : '';
+  if (Array.isArray(classnames) && classnames.some((rule) => typeof rule === 'object')) {
+    for (const rule of classnames) {
+      if (typeof rule === 'string') continue;
+      const key = rule.attr?.trim() || classKey || bindKey;
+      if (!key) return 'Conditional classnames require a class rule attribute or a content binding.';
+      if (attributeKeys && !attributeKeys.includes(key)) {
+        return `Unknown class rule attribute "${key}".`;
+      }
+    }
+  }
+  return null;
+}
+
 export function evaluateClassnames(classnames, values = {}, attributeKey = null) {
   const rules = Array.isArray(classnames) ? classnames : classnames ? [classnames] : [];
   return rules.flatMap((rule) => {
     if (typeof rule === 'string') return rule.trim() ? [rule.trim()] : [];
-    const value = values[attributeKey ?? rule.attr];
+    const value = values[rule.attr ?? attributeKey];
     if (value === undefined || value === null ||
         (has(rule, 'when') && value !== rule.when) ||
         (has(rule, 'notWhen') && value === rule.notWhen)) return [];
@@ -59,7 +83,7 @@ export function collectClassnameExpressions(classnames, attributeKey = null) {
   const rules = Array.isArray(classnames) ? classnames : classnames ? [classnames] : [];
   return rules.map((rule) => {
     if (typeof rule === 'string') return JSON.stringify(rule.trim());
-    const value = `values[${JSON.stringify(attributeKey ?? rule.attr)}]`;
+    const value = `values[${JSON.stringify(rule.attr ?? attributeKey)}]`;
     const conditions = [`${value} != null`];
     if (has(rule, 'when')) conditions.push(`${value} === ${JSON.stringify(rule.when)}`);
     if (has(rule, 'notWhen')) conditions.push(`${value} !== ${JSON.stringify(rule.notWhen)}`);

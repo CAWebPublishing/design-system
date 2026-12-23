@@ -9,7 +9,7 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 - `Panel` component scaffold under `src/components/panel/` with its stylesheet wired into the main entry [0.1.11].
 - Env-driven Storybook dev launcher (`scripts/start-storybook.js`) reading `SB_DEV_PORT` and `SB_DEV_HOST` from `.env` and `.env.local` while setting `CI: 'true'` and `BROWSER: 'none'` (filtering out the legacy `--no-open` flag removed in Storybook 11).
 - Config-driven Attribute Builder panel (`.storybook/addons/attribute-builder/`) supporting create, edit, root `attrs` editing (`ROOT_ATTRS_KEY`), `↑` / `↓` reorder, delete, live output preview (`attributes.json` / `default-attributes.json`), live tab count pill, boolean `role="switch"` default toggle, and schema regeneration, emitting `caweb/attributes/loaded` and `caweb/attributes/updated` [0.1.11].
-- Element Builder panel (`.storybook/addons/element-builder/`) with externalized `styles.js`, nested node editing, sibling reordering, dynamic tag binding (`tagBind` / `data-tag-bind`), collapsible `htmlAttrs` editing with `{{attrKey}}` interpolation and reserved-attribute validation, two-way Controls sync via `useArgs()`, `.html` / `.jsx` output previews, and unsaved channel live preview via `livePreviewDecorator.jsx` [0.1.11].
+- Element Builder panel (`.storybook/addons/element-builder/`) with externalized `styles.js`, nested node editing, sibling reordering, dynamic tag binding (`tagBind`), collapsible `htmlAttrs` editing with `{{attrKey}}` interpolation and reserved-attribute validation, two-way Controls sync via `useArgs()`, `.html` / `.jsx` output previews, and unsaved channel live preview via `livePreviewDecorator.jsx` [0.1.11].
 - Resizable Split View addon (`.storybook/addons/panel-split/index.jsx`) opened from the right-click context menu on any panel tab (`hidden` until opened, dismissible via `×`, persisted in `sessionStorage`).
 - Dev-server middleware (`.storybook/middleware.js`, `.storybook/utils/attributesApi.js`, and `.storybook/utils/elementsApi.js`) exposing `/__caweb/attributes`, `/__caweb/elements`, and `/__caweb/schema` under `src/components` and `src/semantics` with `Cache-Control: no-store` headers and `attributeKeys` returned on element endpoints [0.1.11].
 - Schema guide (`schemas/README.md`) covering root and per-attribute `attrs`, ArgTypes fields, `if` rules, `validation` rules, and `divi` settings [0.1.11].
@@ -18,6 +18,10 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 - Layout, override, search, breadcrumb, and expanded card SCSS modules organized with `scss-docs` blocks, plus repo docs and `.gitignore` [0.1.11].
 
 ### Changed
+- Element Builder omits `data-bind` and `data-tag-bind` from HTML output while retaining content and tag bindings in `elements.json` and generated JSX.
+- Element Builder provides an Add Class editor for static classes and conditional rules, with example placeholders, an operator selector, and a separate attribute binding for each rule. Conditional class names support `{{value}}` without a separate output-type selector.
+- Element Builder now links the `attrs.classnames` editor to the conditional rules documentation.
+- Element Builder classnames editing now supports static classes and JSON conditional rule objects, preserving mixed rules in load/save flows and validating rule syntax.
 - Support conditional class-name rules in attribute metadata, Storybook builders and previews, and Divi output.
 - Extended `scripts/generate-attributes-schema.js` and `.storybook/utils/attributesApi.js` for `attrs` (`classnames`, `id`, `style`), `divi.type`, `divi.group`, `divi.d4` (`string`, `string[]`, or `{ name, expand }`), `name`, optional `type`, and object or `false` `control` values, with `sortAndRenumberAttributes()` keeping root `attrs` pinned first and regular keys ordered and numbered `1..N` across `POST`, `PUT`, and `DELETE` [0.1.11].
 - Externalized `controlToDiviType` into `.storybook/addons/attribute-builder/builder.json` and `layout` (`wideBreakpoint`, `treeWidth`, `selectedWidth`) plus `commonHtmlAttrs` into `.storybook/addons/element-builder/builder.json`.
@@ -31,6 +35,7 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 - Updated `package.json` metadata, exports, and build scripts for `0.1.0`, and removed tracked `.DS_Store` files [0.1.11].
 
 ### Fixed
+- Let Element Builder conditional class rules use a selected attribute independently of text binding, and prevent saving invalid classname drafts.
 - Apply the default card class for the custom card layout.
 - Keep the global footer at the bottom of short pages with a viewport-height flex layout, while allowing long pages to scroll naturally.
 
