@@ -124,7 +124,12 @@ function isDockedPanelVisible(api) {
   if (typeof currentState?.layout?.showPanel === 'boolean') {
     return currentState.layout.showPanel;
   }
-  return Boolean(document.getElementById('storybook-panel-root'));
+  const el = document.getElementById('storybook-panel-root');
+  if (!el || el.hidden) {
+    return false;
+  }
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
 }
 
 function setDockedPanelVisible(api, visible) {
@@ -281,9 +286,20 @@ function PopoutManager() {
   const api = useStorybookApi();
   const popupRef = useRef(null);
   const activePopoutRef = useRef(null);
+  const didEnsurePanelOnBootRef = useRef(false);
   const [popout, setPopout] = useState(null);
 
+  useEffect(() => {
+    if (didEnsurePanelOnBootRef.current) return;
+    didEnsurePanelOnBootRef.current = true;
+    const frameId = window.requestAnimationFrame(() => {
+      setDockedPanelVisible(api, true);
+    });
+    return () => window.cancelAnimationFrame(frameId);
+  }, [api]);
+
   const restoreDocked = (targetPanelId) => {
+    setDockedPanelVisible(api, true);
     if (targetPanelId === PANEL_ID) {
       const next = { ...readSavedSplit(), open: true };
       writeSavedSplit(next);
@@ -292,7 +308,6 @@ function PopoutManager() {
     } else if (targetPanelId) {
       api.setSelectedPanel(targetPanelId);
     }
-    setDockedPanelVisible(api, true);
   };
 
   useEffect(() => {

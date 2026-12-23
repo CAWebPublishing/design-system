@@ -8,7 +8,8 @@ build/
 *.tsbuildinfo
 
 # we can add this back once we've fully tested
-.github
+.github/*
+!.github/copilot-instructions.md
 NOTES.md
 FILELIST.md
 

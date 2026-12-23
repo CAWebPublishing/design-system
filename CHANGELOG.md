@@ -4,6 +4,9 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### Added
+- Repository-wide GitHub Copilot instructions for Sass, Storybook validation, builds, and changelog conventions.
+
 ## [0.1.0] - 2026-12-22
 
 ### Added

@@ -1,0 +1,5 @@
+- Keep `@import` in Sass files.
+- Wrap every added or edited `.scss` section in `// scss-docs-start <name>` and `// scss-docs-end <name>` markers.
+- Declare Storybook control validation inside `attributes.json` (`type`, `domain`, `allowRelative`, `required`, `itemField`). Do not run `npm run schema:attributes` or `npm run schema:attributes:check` automatically during general chat—only run them when explicitly requested or inside a `.prompt.md` workflow.
+- Compiled assets belong in `build/` (dual development `.js`/`.css` and comment-free production `.min.js`/`.min.css`). Do not run `npm run build` automatically unless explicitly requested.
+- Track changes under `## [Unreleased]` in `CHANGELOG.md` using Keep a Changelog format. When creating a baseline, use the version from `package.json` and the current date in `YYYY-MM-DD` format.
