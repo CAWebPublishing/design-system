@@ -35,10 +35,18 @@
                         "pattern": "\\S"
                       },
                       "when": {
-                        "type": ["string", "number", "boolean"]
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ]
                       },
                       "notWhen": {
-                        "type": ["string", "number", "boolean"]
+                        "type": [
+                          "string",
+                          "number",
+                          "boolean"
+                        ]
                       },
                       "class": {
                         "type": "string",
@@ -51,7 +59,9 @@
                         "pattern": "\\S"
                       }
                     },
-                    "required": ["attr"],
+                    "required": [
+                      "attr"
+                    ],
                     "anyOf": [
                       {
                         "required": [
@@ -108,8 +118,7 @@
       },
       "name": {
         "type": "string",
-        "minLength": 1,
-        "pattern": "\\S"
+        "minLength": 1
       },
       "type": {
         "type": "string",
@@ -197,7 +206,8 @@
             "oneOf": [
               {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "pattern": "\\S"
               },
               {
                 "type": "array",
@@ -205,16 +215,25 @@
                   "oneOf": [
                     {
                       "type": "string",
-                      "minLength": 1
+                      "minLength": 1,
+                      "pattern": "\\S"
                     },
                     {
                       "type": "object",
                       "properties": {
                         "when": {
-                          "type": ["string", "number", "boolean"]
+                          "type": [
+                            "string",
+                            "number",
+                            "boolean"
+                          ]
                         },
                         "notWhen": {
-                          "type": ["string", "number", "boolean"]
+                          "type": [
+                            "string",
+                            "number",
+                            "boolean"
+                          ]
                         },
                         "class": {
                           "type": "string",
@@ -351,13 +370,6 @@
                   "name": {
                     "type": "string",
                     "minLength": 1
-                  },
-                  "aliases": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    }
                   },
                   "expand": {
                     "type": "string",
