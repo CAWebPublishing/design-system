@@ -63,7 +63,7 @@ Storybook configuration for the design system, covering category sorting, condit
 
 ## Dev APIs
 
-- `utils/attributesApi.js` handles `GET`, `POST`, `PUT` (key reordering with root `attrs` kept first), and `DELETE` on `/__caweb/attributes` (with `Cache-Control: no-store`, `attrs.classnames` restricted to `string | string[]`, and `divi.d4` accepting a `string`, `string[]`, or `{ name, expand }` object), plus `POST /__caweb/schema` for schema regeneration.
+- `utils/attributesApi.js` handles `GET`, `POST`, `PUT` (key reordering with root `attrs` kept first), and `DELETE` on `/__caweb/attributes` (with `Cache-Control: no-store`, conditional `attrs.classnames` rules, and `divi.d4` accepting a `string`, `string[]`, or `{ name, expand }` object), plus `POST /__caweb/schema` for schema regeneration.
 - `utils/elementsApi.js` handles `GET` and `POST` on `/__caweb/elements` (with `Cache-Control: no-store` and `attributeKeys` included in responses) to load and write `elements.json`, `<slug>.html`, and `<slug>.jsx`, compiling root and per-attribute `attrs` rules from `attributes.json`, `tagBind` / `data-tag-bind`, and validated `htmlAttrs` with `{{attrKey}}` interpolation.
 - Both modules restrict file reads and writes to `src/components` and `src/semantics`.
 
@@ -78,6 +78,7 @@ Storybook configuration for the design system, covering category sorting, condit
 
 ## Preview & Manager
 
+- `src/styles/_layout.scss` applies a viewport-height column layout to the shared parent of the global header, page container, and global footer. The page container fills unused space; standalone `noChrome` stories remain unaffected.
 - `preview.js` loads base and chrome styles, disables automatic control sorting (`sort: 'none'`), caches sorted `argTypes` by `context.id`, syncs `__*_includes_*` args, dispatches `validateHref` results to `window.parent.__CAWEB_CONTROL_ERRORS__`, wraps stories in static chrome unless `parameters.noChrome` is set, and runs `elementBuilderPreviewDecorator` for `caweb/element-builder/preview` and `caweb/element-builder/preview-clear`.
 - `manager.js` imports both builder panels and observes Controls tables (`thead` containing `Name` and `Control`) to apply full-width fixed rows, CSS flex `order` (`priority * 1000 + rowIndex`), and `#b3261e` error highlights with inline messages.
 

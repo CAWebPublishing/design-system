@@ -1,6 +1,7 @@
 // .storybook/addons/element-builder/livePreviewDecorator.jsx
 import React from 'react';
 import { addons, useEffect, useState } from 'storybook/preview-api';
+import { evaluateClassnames } from '../../utils/classnameRules.js';
 
 export const LIVE_PREVIEW_EVENT = 'caweb/element-builder/preview';
 export const LIVE_PREVIEW_CLEAR_EVENT = 'caweb/element-builder/preview-clear';
@@ -34,15 +35,6 @@ function resolveTagName(fallbackTag, dynamicValue) {
   return candidate;
 }
 
-function evaluateClassnames(rawClassnames) {
-  if (!rawClassnames) return [];
-  const items = Array.isArray(rawClassnames) ? rawClassnames : [rawClassnames];
-  return items
-    .filter((item) => typeof item === 'string' && item.trim())
-    .map((item) => item.trim());
-}
-
-
 function renderLiveNode(node, attributes = {}, values = {}, key = 'root', isRoot = false) {
   const tagBindKey =
     typeof node.tagBind === 'string' && node.tagBind.trim()
@@ -61,19 +53,16 @@ function renderLiveNode(node, attributes = {}, values = {}, key = 'root', isRoot
       : null;
 
   const classes = [
-    ...evaluateClassnames(rootAttrs?.classnames, undefined),
-    ...evaluateClassnames(attrs.classnames, bindKey ? values[bindKey] : undefined),
-    ...evaluateClassnames(
-      boundDef?.attrs?.classnames,
-      bindKey ? values[bindKey] : undefined
-    ),
+    ...evaluateClassnames(rootAttrs?.classnames, values),
+    ...evaluateClassnames(attrs.classnames, values, bindKey || null),
+    ...evaluateClassnames(boundDef?.attrs?.classnames, values, bindKey || null),
   ];
 
   if (isRoot) {
     for (const [attrKey, def] of Object.entries(attributes)) {
       if (attrKey === 'attrs' || attrKey === bindKey) continue;
       if (def?.attrs?.classnames) {
-        classes.push(...evaluateClassnames(def.attrs.classnames, values[attrKey]));
+        classes.push(...evaluateClassnames(def.attrs.classnames, values, attrKey));
       }
     }
     if (values.className) {

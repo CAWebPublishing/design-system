@@ -80,13 +80,13 @@ Array of `{ value, label }` entries populating the **Tag (fallback)** `<select>`
 
 - `tag` — Fallback HTML tag string selected from `tags`.
 - `tagBind` — Attribute key mapped to `data-tag-bind` for dynamic heading or wrapper tags, synced two-way with Controls via `useArgs()`.
-- `attrs` — Uses the same shape as `schemas/README.md`: `classnames` (`string` or `string[]`), `id` (`string`), and `style` (plain object, converted to kebab-case inline CSS in `.html`).
+- `attrs` — Element-level `classnames` are plain strings; `id` is a string and `style` is a plain object converted to kebab-case inline CSS in `.html`.
 - `htmlAttrs` — Extra non-reserved attributes supporting `{{attrKey}}` interpolation.
 - `bind` — Attribute key mapped to `data-bind` for dynamic inner content, synced two-way with Controls via `useArgs()`.
 - `text` — Fallback inner text when unbound or empty.
 - `children` — Nested child element nodes.
 
-When generating `<slug>.jsx` and rendering live preview, root-level `attrs` and per-attribute `attrs.classnames` strings (`string` or `string[]`) from `attributes.json` merge onto the root or bound element alongside `values.className`.
+When generating `<slug>.jsx` and rendering live preview, root-level and per-attribute `attrs.classnames` from `attributes.json` merge onto the root or bound element alongside `values.className`. Conditional rules are evaluated against their controlling attribute; all matching rules apply. See `schemas/README.md` for the format.
 
 ## Common Customization Recipes
 

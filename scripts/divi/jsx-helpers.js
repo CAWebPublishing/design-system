@@ -113,6 +113,8 @@ export function normalizeClassnameRules(rawRules, fallbackAttrPath = 'module?.ad
           when: 'when' in rule ? rule.when : ('eq' in rule ? rule.eq : null),
           notWhen: 'notWhen' in rule ? rule.notWhen : ('neq' in rule ? rule.neq : null),
           map: rule.map && typeof rule.map === 'object' ? rule.map : null,
+          subPath: rule.subPath || null,
+          asBoolean: Boolean(rule.asBoolean),
         };
       }
 
@@ -162,7 +164,7 @@ function getDynamicVarMap(dynamicRules, prefix = '') {
       .split('.')
       .map((seg) => seg.trim())
       .filter(Boolean)
-      .join('.');
+      .join('.') + (rule.subPath || rule.asBoolean ? `:${rule.subPath || ''}:${rule.asBoolean ? 'boolean' : ''}` : '');
     if (!varMap.has(normalizedPath)) {
       const baseName = buildReadableVarName(normalizedPath, usedNames);
       varMap.set(normalizedPath, `${prefix}${baseName}`);
@@ -192,7 +194,6 @@ export function buildModuleClassnamesJs(classnameRules = []) {
     '  classnamesInstance.add(textOptionsClassnames(attrs?.module?.advanced?.text));',
   ];
 
-  // Group contiguous rules sharing the same attrPath into a single if / else if chain
   const groupedBlocks = [];
   normalizedRules.forEach((rule) => {
     if (rule.isStatic) {
@@ -204,18 +205,8 @@ export function buildModuleClassnamesJs(classnameRules = []) {
       .split('.')
       .map((seg) => seg.trim())
       .filter(Boolean)
-      .join('.');
-
-    const lastBlock = groupedBlocks[groupedBlocks.length - 1];
-    if (lastBlock && lastBlock.type === 'dynamic' && lastBlock.normalizedPath === normalizedPath) {
-      lastBlock.rules.push(rule);
-    } else {
-      groupedBlocks.push({
-        type: 'dynamic',
-        normalizedPath,
-        rules: [rule],
-      });
-    }
+      .join('.') + (rule.subPath || rule.asBoolean ? `:${rule.subPath || ''}:${rule.asBoolean ? 'boolean' : ''}` : '');
+    groupedBlocks.push({ type: 'dynamic', normalizedPath, rules: [rule] });
   });
 
   let mapCounter = 0;
@@ -229,16 +220,21 @@ export function buildModuleClassnamesJs(classnameRules = []) {
 
     const { normalizedPath, rules } = block;
     const varName = varMap.get(normalizedPath);
-    const optionalChain = normalizedPath.split('.').join('?.');
+    const [basePath, subPath, type] = normalizedPath.split(':');
+    const optionalChain = basePath.split('.').join('?.');
 
     lines.push('');
     if (!declaredPaths.has(normalizedPath)) {
       declaredPaths.add(normalizedPath);
-      lines.push(`  const ${varName} = getAttrByMode(attrs?.${optionalChain});`);
+      lines.push(`  ${type === 'boolean' ? 'let' : 'const'} ${varName} = getAttrByMode(attrs?.${optionalChain})${subPath ? `?.[${JSON.stringify(subPath)}]` : ''};`);
+      if (type === 'boolean') {
+        lines.push(`  if (${varName} === 'on') ${varName} = true;`);
+        lines.push(`  else if (${varName} === 'off') ${varName} = false;`);
+      }
     }
 
-    rules.forEach((rule, idx) => {
-      const keyword = idx === 0 ? 'if' : 'else if';
+    rules.forEach((rule) => {
+      const keyword = 'if';
 
       if (rule.map) {
         mapCounter += 1;
@@ -252,19 +248,12 @@ export function buildModuleClassnamesJs(classnameRules = []) {
 
       const expr = buildJsTemplateLiteral(rule.template, varName);
 
-      if (rule.when !== null && rule.when !== undefined) {
-        lines.push(`  ${keyword} (${varName} === ${JSON.stringify(rule.when)}) {`);
-        lines.push(`    classnamesInstance.add(${expr});`);
-        lines.push('  }');
-      } else if (rule.notWhen !== null && rule.notWhen !== undefined) {
-        lines.push(`  ${keyword} (${varName} && ${varName} !== ${JSON.stringify(rule.notWhen)}) {`);
-        lines.push(`    classnamesInstance.add(${expr});`);
-        lines.push('  }');
-      } else {
-        lines.push(`  ${keyword} (${varName}) {`);
-        lines.push(`    classnamesInstance.add(${expr});`);
-        lines.push('  }');
-      }
+      const conditions = [`${varName} != null`];
+      if (rule.when != null) conditions.push(`${varName} === ${JSON.stringify(rule.when)}`);
+      if (rule.notWhen != null) conditions.push(`${varName} !== ${JSON.stringify(rule.notWhen)}`);
+      lines.push(`  ${keyword} (${conditions.join(' && ')}) {`);
+      lines.push(`    classnamesInstance.add(${expr});`);
+      lines.push('  }');
     });
   });
 
@@ -295,18 +284,8 @@ export function buildPhpClassnameSnippets(classnameRules = []) {
       .split('.')
       .map((seg) => seg.trim())
       .filter(Boolean)
-      .join('.');
-
-    const lastBlock = groupedBlocks[groupedBlocks.length - 1];
-    if (lastBlock && lastBlock.type === 'dynamic' && lastBlock.normalizedPath === normalizedPath) {
-      lastBlock.rules.push(rule);
-    } else {
-      groupedBlocks.push({
-        type: 'dynamic',
-        normalizedPath,
-        rules: [rule],
-      });
-    }
+      .join('.') + (rule.subPath || rule.asBoolean ? `:${rule.subPath || ''}:${rule.asBoolean ? 'boolean' : ''}` : '');
+    groupedBlocks.push({ type: 'dynamic', normalizedPath, rules: [rule] });
   });
 
   const blocks = [];
@@ -320,17 +299,21 @@ export function buildPhpClassnameSnippets(classnameRules = []) {
 
     const { normalizedPath, rules } = block;
     const varName = varMap.get(normalizedPath);
-    const segments = normalizedPath.split('.');
-    const phpAccess = `$attrs${segments.map((seg) => `['${seg}']`).join('')}['desktop']['value'] ?? ''`;
+    const [basePath, subPath, type] = normalizedPath.split(':');
+    const segments = basePath.split('.');
+    const phpAccess = `$attrs${segments.map((seg) => `['${seg}']`).join('')}['desktop']['value']${subPath ? `['${subPath}']` : ''} ?? null`;
 
     const lines = [];
     if (!declaredPaths.has(normalizedPath)) {
       declaredPaths.add(normalizedPath);
       lines.push(`		${varName} = ${phpAccess};`);
+      if (type === 'boolean') {
+        lines.push(`		if ( 'on' === ${varName} ) { ${varName} = true; } elseif ( 'off' === ${varName} ) { ${varName} = false; }`);
+      }
     }
 
-    rules.forEach((rule, idx) => {
-      const keyword = idx === 0 ? 'if' : '} elseif';
+    rules.forEach((rule) => {
+      const keyword = 'if';
 
       if (rule.map) {
         mapCounter += 1;
@@ -341,42 +324,34 @@ export function buildPhpClassnameSnippets(classnameRules = []) {
         lines.push(`		${mapVar} = [ ${entries} ];`);
         lines.push(`		${keyword} ( '' !== ${varName} && isset( ${mapVar}[ ${varName} ] ) ) {`);
         lines.push(`			$classnames_instance->add( ${mapVar}[ ${varName} ], true );`);
-        if (idx === rules.length - 1) lines.push('		}');
+        lines.push('		}');
         return;
       }
 
       let phpClassExpr;
       if (rule.template.includes('{{value}}')) {
-        const [prefix, suffix = ''] = rule.template.split('{{value}}');
-        const parts = [];
-        if (prefix) parts.push(`'${prefix.replace(/'/g, "\\'")}'`);
-        parts.push(`sanitize_html_class( (string) ${varName} )`);
-        if (suffix) parts.push(`'${suffix.replace(/'/g, "\\'")}'`);
-        phpClassExpr = parts.join(' . ');
+        const template = rule.template.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        phpClassExpr = `str_replace( '{{value}}', is_bool( ${varName} ) ? ( ${varName} ? 'true' : 'false' ) : (string) ${varName}, '${template}' )`;
       } else {
         phpClassExpr = `'${rule.template.replace(/'/g, "\\'")}'`;
       }
 
+      const conditions = [`null !== ${varName}`];
       if (rule.when !== null && rule.when !== undefined) {
         const expectedPhp = typeof rule.when === 'string'
           ? `'${rule.when.replace(/'/g, "\\'")}'`
           : JSON.stringify(rule.when);
-        lines.push(`		${keyword} ( ${expectedPhp} === ${varName} ) {`);
-        lines.push(`			$classnames_instance->add( ${phpClassExpr}, true );`);
-      } else if (rule.notWhen !== null && rule.notWhen !== undefined) {
+        conditions.push(`${expectedPhp} === ${varName}`);
+      }
+      if (rule.notWhen !== null && rule.notWhen !== undefined) {
         const excludedPhp = typeof rule.notWhen === 'string'
           ? `'${rule.notWhen.replace(/'/g, "\\'")}'`
           : JSON.stringify(rule.notWhen);
-        lines.push(`		${keyword} ( '' !== ${varName} && ${excludedPhp} !== ${varName} ) {`);
-        lines.push(`			$classnames_instance->add( ${phpClassExpr}, true );`);
-      } else {
-        lines.push(`		${keyword} ( '' !== ${varName} ) {`);
-        lines.push(`			$classnames_instance->add( ${phpClassExpr}, true );`);
+        conditions.push(`${excludedPhp} !== ${varName}`);
       }
-
-      if (idx === rules.length - 1) {
-        lines.push('		}');
-      }
+      lines.push(`		${keyword} ( ${conditions.join(' && ')} ) {`);
+      lines.push(`			$classnames_instance->add( ${phpClassExpr}, true );`);
+      lines.push('		}');
     });
 
     blocks.push(lines.join('\n'));

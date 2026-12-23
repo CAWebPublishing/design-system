@@ -130,7 +130,7 @@ Both top-level `attrs` and per-attribute `attrs` entries are supported in `attri
 ```
 
 * **`attrs.id`** — Accepts a string default and adds an `id` attribute definition to `module.json`.
-* **`attrs.classnames`** — Accepts a non-empty `string` or `string[]` of plain class names applied in both `module-classnames.js` (Visual Builder) and `ModuleTrait/ModuleClassnamesTrait.php` (frontend).
+* **`attrs.classnames`** — Accepts a non-empty string or an array of strings and conditional rules (see `schemas/README.md`). All matching rules apply in both `module-classnames.js` (Visual Builder) and `ModuleTrait/ModuleClassnamesTrait.php` (frontend). Root rules identify their controlling attribute using `attr`.
 
 ---
 

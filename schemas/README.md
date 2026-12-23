@@ -13,9 +13,22 @@ npm run schema:attributes:check
 
 `attrs` can appear at the root of `attributes.json` (static attributes applied to the component root) and/or inside an individual attribute entry (attributes attached to that attribute entry). Only three keys are allowed (`additionalProperties: false`):
 
-- `classnames` (`string | string[]`) — A non-empty class string or an array of non-empty class strings.
+- `classnames` — A non-empty class string or an array of class strings and conditional rule objects.
 - `id` (`string`) — Element `id` string.
 - `style` (`object`) — Inline CSS style map.
+
+Each rule has `when` and/or `notWhen` (a string, number, or boolean) and exactly one of `class` or `template`. A template substitutes every `{{value}}` with the controlling value. All matching rules apply; missing or null values match none. Attribute-scoped rules use their owning attribute. Root rules specify the controlling attribute with `attr`, for example:
+
+```json
+{
+  "attrs": {
+    "classnames": [
+      "card",
+      { "attr": "layout", "when": "custom", "class": "custom-card" }
+    ]
+  }
+}
+```
 
 ## Attribute Entry Keys (`attributes.json`)
 
@@ -31,7 +44,7 @@ npm run schema:attributes:check
 | `control` | `string \| object \| false` | No | Control string override, `{ type, accept, labels, max, min, presetColors, step }`, or `false`. |
 | `options` | `array` | No | Finite list of allowed values for choice controls. |
 | `labels` | `object` | No | Top-level option label map (`Record<string, string>`). Requires `options`. |
-| `attrs` | `object` | No | Attribute-scoped HTML attributes (`classnames` as `string \| string[]`, `id`, `style` only). |
+| `attrs` | `object` | No | Attribute-scoped HTML attributes (`classnames`, `id`, and `style`). |
 | `if` | `object` | No | Conditional visibility rule (`arg` plus one operator). |
 | `validation` | `object` | No | Declarative link or email validation rules checked live in Storybook. |
 | `divi` | `object` | No | Divi module generator settings (`type`, `group`, and `d4`). |

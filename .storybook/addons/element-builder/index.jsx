@@ -731,7 +731,7 @@ function ElementBuilderPanel({ active }) {
           <pre style={previewPreStyle}>
             {previewMode === 'jsx'
               ? previewJsx(slug, elements, attributesMap, storyArgs || {})
-              : previewHtml(elements, storyArgs || {})}
+              : previewHtml(elements, storyArgs || {}, 0, attributesMap)}
           </pre>
         </fieldset>
       </div>

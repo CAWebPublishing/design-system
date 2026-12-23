@@ -23,6 +23,7 @@ export default function Card({
     footerText = '',
     footerColor = ''
 }) {
+    const layoutClass = layout === 'custom' ? 'default' : layout;
     
     // Render the image tag if imgSrc is provided, with the appropriate rounded class based on imgRounded.
     const imgTag = "on" === showImage && image 
@@ -58,7 +59,7 @@ export default function Card({
        : '';
 
     return (
-        <div className={`card card-${layout}`}>
+        <div className={`card card-${layoutClass}`}>
             { imgTag }
             { header}
             <div className={`card-body`} style={{ backgroundColor: contentBgColor }}>

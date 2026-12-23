@@ -1,6 +1,24 @@
 // src/styles/_layout.scss
 @import 'bootstrap/core';
 
+// scss-docs-start caweb-layout-page-height
+:where(:has(> .global-header):has(> .page-container):has(> .global-footer)) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+
+  > .page-container {
+    flex: 1 0 auto;
+  }
+
+  > .global-header,
+  > .global-footer {
+    flex-shrink: 0;
+  }
+}
+// scss-docs-end caweb-layout-page-height
+
 // scss-docs-start caweb-layout-container-rows
 // Add padding to rows directly after containers
 #page-container .container {

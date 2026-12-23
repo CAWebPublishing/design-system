@@ -104,22 +104,26 @@ export function formatSmartValue(value) {
 export function formatClassnames(value) {
   if (typeof value === 'string') return value;
   if (Array.isArray(value)) {
-    return value.filter((item) => typeof item === 'string').join('\n');
+    return value.some((item) => typeof item !== 'string')
+      ? JSON.stringify(value, null, 2)
+      : value.join('\n');
   }
   return '';
 }
 
 export function parseAttrsFields(classnamesText, idText, styleText, labelPrefix = 'attrs') {
   const out = {};
-  const lines = classnamesText
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  if (lines.length === 1) {
-    out.classnames = lines[0];
-  } else if (lines.length > 1) {
-    out.classnames = lines;
+  const text = classnamesText.trim();
+  if (/^\[\s*[\{"\]]/.test(text)) {
+    const parsed = JSON.parse(text);
+    if (!Array.isArray(parsed)) {
+      throw new Error(`${labelPrefix}.classnames must be a JSON array.`);
+    }
+    out.classnames = parsed;
+  } else {
+    const lines = classnamesText.split('\n').map((line) => line.trim()).filter(Boolean);
+    if (lines.length === 1) out.classnames = lines[0];
+    else if (lines.length > 1) out.classnames = lines;
   }
 
   if (idText.trim() !== '') {

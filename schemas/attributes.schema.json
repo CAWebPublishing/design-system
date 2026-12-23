@@ -10,7 +10,8 @@
           "oneOf": [
             {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "pattern": "\\S"
             },
             {
               "type": "array",
@@ -18,22 +19,35 @@
                 "oneOf": [
                   {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "pattern": "\\S"
                   },
                   {
                     "type": "object",
                     "properties": {
-                      "when": {},
-                      "notWhen": {},
-                      "template": {
+                      "attr": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "pattern": "\\S"
+                      },
+                      "when": {
+                        "type": ["string", "number", "boolean"]
+                      },
+                      "notWhen": {
+                        "type": ["string", "number", "boolean"]
                       },
                       "class": {
                         "type": "string",
-                        "minLength": 1
+                        "minLength": 1,
+                        "pattern": "\\S"
+                      },
+                      "template": {
+                        "type": "string",
+                        "minLength": 1,
+                        "pattern": "\\S"
                       }
                     },
+                    "required": ["attr"],
                     "anyOf": [
                       {
                         "required": [
@@ -49,12 +63,12 @@
                     "oneOf": [
                       {
                         "required": [
-                          "template"
+                          "class"
                         ]
                       },
                       {
                         "required": [
-                          "class"
+                          "template"
                         ]
                       }
                     ],
@@ -93,11 +107,13 @@
     "properties": {
       "label": {
         "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "pattern": "\\S"
       },
       "name": {
         "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "pattern": "\\S"
       },
       "type": {
         "type": "string",
@@ -196,15 +212,21 @@
                     {
                       "type": "object",
                       "properties": {
-                        "when": {},
-                        "notWhen": {},
-                        "template": {
-                          "type": "string",
-                          "minLength": 1
+                        "when": {
+                          "type": ["string", "number", "boolean"]
+                        },
+                        "notWhen": {
+                          "type": ["string", "number", "boolean"]
                         },
                         "class": {
                           "type": "string",
-                          "minLength": 1
+                          "minLength": 1,
+                          "pattern": "\\S"
+                        },
+                        "template": {
+                          "type": "string",
+                          "minLength": 1,
+                          "pattern": "\\S"
                         }
                       },
                       "anyOf": [
@@ -222,12 +244,12 @@
                       "oneOf": [
                         {
                           "required": [
-                            "template"
+                            "class"
                           ]
                         },
                         {
                           "required": [
-                            "class"
+                            "template"
                           ]
                         }
                       ],

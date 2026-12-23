@@ -169,7 +169,7 @@
       "placeholder": "convertFontIcon"
     },
     "attrsClassnamesText": {
-      "label": "attrs.classnames (one class per line)",
+      "label": "attrs.classnames (one class per line, or JSON array of rules)",
       "placeholder": "example-class"
     },
     "attrsId": {

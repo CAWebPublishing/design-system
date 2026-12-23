@@ -1,6 +1,7 @@
 // scripts/generate-attributes-schema.js
 import fs from 'node:fs';
 import path from 'node:path';
+import { validateClassnames } from '../.storybook/utils/classnameRules.js';
 
 const ROOT = process.cwd();
 const SCAN_DIRS = ['src/components', 'src/semantics'];
@@ -37,7 +38,7 @@ const findAttributeFiles = (dir) => {
   return results.sort();
 };
 
-const validateAttrsObject = (attrs, contextLabel, errors) => {
+const validateAttrsObject = (attrs, contextLabel, errors, { root = false, attributeKeys = [] } = {}) => {
   if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs)) {
     errors.push(`${contextLabel}: "attrs" must be an object`);
     return;
@@ -50,20 +51,15 @@ const validateAttrsObject = (attrs, contextLabel, errors) => {
   }
 
   if (attrs.classnames !== undefined) {
-    if (typeof attrs.classnames === 'string') {
-      if (!attrs.classnames.trim()) {
-        errors.push(`${contextLabel}: "attrs.classnames" string must be non-empty`);
-      }
-    } else if (Array.isArray(attrs.classnames)) {
-      attrs.classnames.forEach((item, idx) => {
-        if (typeof item !== 'string' || !item.trim()) {
-          errors.push(
-            `${contextLabel}: "attrs.classnames[${idx}]" must be a non-empty string`
-          );
+    const error = validateClassnames(attrs.classnames, { root });
+    if (error) {
+      errors.push(`${contextLabel}: ${error}`);
+    } else if (root && Array.isArray(attrs.classnames)) {
+      for (const rule of attrs.classnames) {
+        if (typeof rule === 'object' && !attributeKeys.includes(rule.attr)) {
+          errors.push(`${contextLabel}: Unknown controlling attribute "${rule.attr}"`);
         }
-      });
-    } else {
-      errors.push(`${contextLabel}: "attrs.classnames" must be a string or string array`);
+      }
     }
   }
 
@@ -95,7 +91,10 @@ const validateAttributesFile = (filePath) => {
   }
 
   if (data.attrs !== undefined) {
-    validateAttrsObject(data.attrs, `${rel} -> root`, errors);
+    validateAttrsObject(data.attrs, `${rel} -> root`, errors, {
+      root: true,
+      attributeKeys: Object.keys(data).filter((key) => key !== 'attrs'),
+    });
   }
 
   for (const [key, config] of Object.entries(data)) {
@@ -241,15 +240,33 @@ const validateAttributesFile = (filePath) => {
   return errors;
 };
 
-const buildAttrsSchema = () => ({
+const buildAttrsSchema = ({ root = false } = {}) => ({
   type: 'object',
   properties: {
     classnames: {
       oneOf: [
-        { type: 'string', minLength: 1 },
+        { type: 'string', minLength: 1, pattern: '\\S' },
         {
           type: 'array',
-          items: { type: 'string', minLength: 1 },
+          items: {
+            oneOf: [
+              { type: 'string', minLength: 1, pattern: '\\S' },
+              {
+                type: 'object',
+                properties: {
+                  ...(root ? { attr: { type: 'string', minLength: 1, pattern: '\\S' } } : {}),
+                  when: { type: ['string', 'number', 'boolean'] },
+                  notWhen: { type: ['string', 'number', 'boolean'] },
+                  class: { type: 'string', minLength: 1, pattern: '\\S' },
+                  template: { type: 'string', minLength: 1, pattern: '\\S' },
+                },
+                ...(root ? { required: ['attr'] } : {}),
+                anyOf: [{ required: ['when'] }, { required: ['notWhen'] }],
+                oneOf: [{ required: ['class'] }, { required: ['template'] }],
+                additionalProperties: false,
+              },
+            ],
+          },
         },
       ],
     },
@@ -267,7 +284,7 @@ const buildSchema = () => ({
   title: 'CAWebPublishing Component Attributes',
   type: 'object',
   properties: {
-    attrs: buildAttrsSchema(),
+    attrs: buildAttrsSchema({ root: true }),
   },
   additionalProperties: {
     type: 'object',

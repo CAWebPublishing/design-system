@@ -2,6 +2,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { validateClassnames } from './classnameRules.js';
 
 const ALLOWED_ROOTS = [
   path.resolve('src/components'),
@@ -112,7 +113,7 @@ function sortAndRenumberAttributes(attrs, defaults, { trustKeyOrder = false } = 
   return { nextAttrs, nextDefaults };
 }
 
-function validateAttrsObject(attrs) {
+function validateAttrsObject(attrs, { root = false, attributeKeys = [] } = {}) {
   if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs)) {
     return 'attrs must be an object.';
   }
@@ -122,17 +123,13 @@ function validateAttrsObject(attrs) {
     }
   }
   if (attrs.classnames !== undefined) {
-    if (typeof attrs.classnames === 'string') {
-      if (!attrs.classnames.trim()) return 'attrs.classnames string must be non-empty.';
-    } else if (Array.isArray(attrs.classnames)) {
-      for (let i = 0; i < attrs.classnames.length; i += 1) {
-        const item = attrs.classnames[i];
-        if (typeof item !== 'string' || !item.trim()) {
-          return `attrs.classnames[${i}] must be a non-empty string.`;
-        }
-      }
-    } else {
-      return 'attrs.classnames must be a string or string array.';
+    const error = validateClassnames(attrs.classnames, { root });
+    if (error) return error;
+    if (root && Array.isArray(attrs.classnames)) {
+      const missing = attrs.classnames.find(
+        (rule) => typeof rule === 'object' && !attributeKeys.includes(rule.attr)
+      );
+      if (missing) return `Unknown controlling attribute: "${missing.attr}".`;
     }
   }
   if (attrs.id !== undefined && typeof attrs.id !== 'string') {
@@ -302,7 +299,10 @@ export function registerAttributesMiddleware(app) {
         if (rootAttrs === null) {
           delete attrs.attrs;
         } else {
-          const rootErr = validateAttrsObject(rootAttrs);
+          const rootErr = validateAttrsObject(rootAttrs, {
+            root: true,
+            attributeKeys: Object.keys(attrs).filter((key) => key !== 'attrs'),
+          });
           if (rootErr) {
             sendJson(res, 400, { error: rootErr });
             return;
@@ -327,6 +327,13 @@ export function registerAttributesMiddleware(app) {
       }
 
       if (previousKey && previousKey !== key) {
+        if (Array.isArray(attrs.attrs?.classnames)) {
+          attrs.attrs.classnames = attrs.attrs.classnames.map((rule) =>
+            rule && typeof rule === 'object' && rule.attr === previousKey
+              ? { ...rule, attr: key }
+              : rule
+          );
+        }
         delete attrs[previousKey];
         delete defaults[previousKey];
       }
@@ -397,6 +404,12 @@ export function registerAttributesMiddleware(app) {
       const defaultsPath = path.join(dir, 'default-attributes.json');
       const attrs = readJsonFile(attrsPath);
       const defaults = readJsonFile(defaultsPath);
+
+      if (Array.isArray(attrs.attrs?.classnames) &&
+          attrs.attrs.classnames.some((rule) => rule && typeof rule === 'object' && rule.attr === key)) {
+        sendJson(res, 400, { error: `Remove root class rules referencing "${key}" before deleting it.` });
+        return;
+      }
 
       delete attrs[key];
       delete defaults[key];

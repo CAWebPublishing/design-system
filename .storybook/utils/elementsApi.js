@@ -1,6 +1,7 @@
 // .storybook/utils/elementsApi.js
 import fs from 'node:fs';
 import path from 'node:path';
+import { collectClassnameExpressions } from './classnameRules.js';
 
 const ALLOWED_ROOTS = [
   path.resolve('src/components'),
@@ -219,15 +220,6 @@ function validateNode(node, nodePath = 'root') {
   return null;
 }
 
-function collectClassnameExpressions(rawClassnames) {
-  if (!rawClassnames) return [];
-  const items = Array.isArray(rawClassnames) ? rawClassnames : [rawClassnames];
-  return items
-    .filter((item) => typeof item === 'string' && item.trim())
-    .map((item) => JSON.stringify(item.trim()));
-}
-
-
 function formatHtmlAttrPart(rawName, rawVal) {
   const name = rawName.trim();
   const lower = name.toLowerCase();
@@ -375,8 +367,8 @@ function renderNodeToJsx(
 
   const classExprs = [
     ...collectClassnameExpressions(rootAttrs?.classnames, null),
-    ...collectClassnameExpressions(attrs.classnames, bindKey ? `values.${bindKey}` : null),
-    ...collectClassnameExpressions(boundDef?.attrs?.classnames, bindKey ? `values.${bindKey}` : null),
+    ...collectClassnameExpressions(attrs.classnames, bindKey || null),
+    ...collectClassnameExpressions(boundDef?.attrs?.classnames, bindKey || null),
   ];
 
   if (isRoot) {
@@ -384,7 +376,7 @@ function renderNodeToJsx(
       if (attrKey === 'attrs' || attrKey === bindKey) continue;
       if (def?.attrs?.classnames) {
         classExprs.push(
-          ...collectClassnameExpressions(def.attrs.classnames, `values.${attrKey}`)
+          ...collectClassnameExpressions(def.attrs.classnames, attrKey)
         );
       }
     }

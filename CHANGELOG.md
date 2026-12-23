@@ -6,10 +6,6 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 
 ### Added
 - Repository-wide GitHub Copilot instructions for Sass, Storybook validation, builds, and changelog conventions.
-
-## [0.1.0] - 2026-12-22
-
-### Added
 - `Panel` component scaffold under `src/components/panel/` with its stylesheet wired into the main entry [0.1.11].
 - Env-driven Storybook dev launcher (`scripts/start-storybook.js`) reading `SB_DEV_PORT` and `SB_DEV_HOST` from `.env` and `.env.local` while setting `CI: 'true'` and `BROWSER: 'none'` (filtering out the legacy `--no-open` flag removed in Storybook 11).
 - Config-driven Attribute Builder panel (`.storybook/addons/attribute-builder/`) supporting create, edit, root `attrs` editing (`ROOT_ATTRS_KEY`), `↑` / `↓` reorder, delete, live output preview (`attributes.json` / `default-attributes.json`), live tab count pill, boolean `role="switch"` default toggle, and schema regeneration, emitting `caweb/attributes/loaded` and `caweb/attributes/updated` [0.1.11].
@@ -22,9 +18,10 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 - Layout, override, search, breadcrumb, and expanded card SCSS modules organized with `scss-docs` blocks, plus repo docs and `.gitignore` [0.1.11].
 
 ### Changed
-- Extended `scripts/generate-attributes-schema.js` and `.storybook/utils/attributesApi.js` for `attrs` (`classnames` as `string | string[]`, `id`, `style`), `divi.type`, `divi.group`, `divi.d4` (`string`, `string[]`, or `{ name, expand }`), `name`, optional `type`, and object or `false` `control` values, with `sortAndRenumberAttributes()` keeping root `attrs` pinned first and regular keys ordered and numbered `1..N` across `POST`, `PUT`, and `DELETE` [0.1.11].
+- Support conditional class-name rules in attribute metadata, Storybook builders and previews, and Divi output.
+- Extended `scripts/generate-attributes-schema.js` and `.storybook/utils/attributesApi.js` for `attrs` (`classnames`, `id`, `style`), `divi.type`, `divi.group`, `divi.d4` (`string`, `string[]`, or `{ name, expand }`), `name`, optional `type`, and object or `false` `control` values, with `sortAndRenumberAttributes()` keeping root `attrs` pinned first and regular keys ordered and numbered `1..N` across `POST`, `PUT`, and `DELETE` [0.1.11].
 - Externalized `controlToDiviType` into `.storybook/addons/attribute-builder/builder.json` and `layout` (`wideBreakpoint`, `treeWidth`, `selectedWidth`) plus `commonHtmlAttrs` into `.storybook/addons/element-builder/builder.json`.
-- Updated `.storybook/addons/attribute-builder/builder.json` and `formModel.js` to use generic `attrs` placeholders (`component`, `component-default`, `component-id`), treat `attrs.classnames` strictly as plain class strings (`string | string[]`), default new attributes' `priority` to the next 1-based index, nest `{ type, labels }` inside `control` with top-level `options`, and switch `defaultValueText` to the boolean toggle only when `control` is `boolean` [0.1.11].
+- Updated `.storybook/addons/attribute-builder/builder.json` and `formModel.js` to use generic `attrs` placeholders (`component`, `component-default`, `component-id`), default new attributes' `priority` to the next 1-based index, nest `{ type, labels }` inside `control` with top-level `options`, and switch `defaultValueText` to the boolean toggle only when `control` is `boolean` [0.1.11].
 - Updated `.storybook/addons/element-builder/index.jsx` to preserve spaces while typing via `classnamesDraft`, place action buttons in the top bar alongside Attribute Builder, stack panes vertically when side-docked, and lay out **Element Tree**, **Selected Element**, and flex-growing **Generated Output Preview** on a single non-wrapping row when bottom-docked.
 - Updated `.storybook/utils/buildArgTypes.js` to ignore root `attrs`, read `label ?? name`, and preserve object and `false` `control` configs [0.1.11].
 - Updated `.storybook/manager.js`, `.storybook/middleware.js`, and `.storybook/preview.js` to register Attribute Builder, Element Builder, and Split View, attach `registerElementsMiddleware`, include `elementBuilderPreviewDecorator`, and size single- and multi-category Controls tables to full width [0.1.11].
@@ -33,6 +30,10 @@ Notable updates for `@caweb/design-system` follow [Keep a Changelog](https://kee
 - Simplified `scripts/create-component.js` to use `applyPriorityOrder` and skip `conversion-outline.json` output [0.1.11].
 - Updated `package.json` metadata, exports, and build scripts for `0.1.0`, and removed tracked `.DS_Store` files [0.1.11].
 
+### Fixed
+- Apply the default card class for the custom card layout.
+- Keep the global footer at the bottom of short pages with a viewport-height flex layout, while allowing long pages to scroll naturally.
+
 ### Removed
 - Removed `divi.d4.aliases` support from `scripts/generate-attributes-schema.js`, `.storybook/utils/attributesApi.js`, `.storybook/addons/attribute-builder/` (`builder.json`, `formModel.js`, `sections.jsx`), and `scripts/divi/attribute-mapper.js` [0.1.11].
-- Removed JSON rule objects from `attrs.classnames` across `scripts/generate-attributes-schema.js`, `.storybook/utils/attributesApi.js`, `.storybook/addons/attribute-builder/formModel.js`, `.storybook/addons/element-builder/treeModel.js`, and `.storybook/addons/element-builder/livePreviewDecorator.jsx` [0.1.11].
+
